@@ -40,9 +40,9 @@ PDF ──POST /documents──▶ documents            (Paket C: SHA-256 ile te
 | **Ağırlık oran, yüzde değil** | %12,02 → `0.1202`. Aralık −1 … 1. |
 | **Negatif değerlere izin var** | Açığa satış ve karşılık satırlarında `value`, `nominal` ve `weight` negatif olabilir. |
 | **Borç her zaman ≤ 0** | `ReportSummary.liabilities` raporda pozitif basılsa bile negatif saklanır. İşareti düzeltmek çıkarımın işi. |
-| **Para birimi her satırda** | `value` her zaman `currency` cinsindendir, TL olduğu varsayılmaz (ECA'da USD ETF var). |
+| **`value` her zaman TL** | KAP raporlarının değer sütunu TL'dir; dövizli satırlarda da `value` TL tutar. `currency` varlığın kendi para birimidir (ör. ECA `APP US EQUITY`: `currency = USD`, `value` = 7.336.875,85 TL). Karar [0010](decisions/0010-deger-para-birimi.md). |
 | **Aynı ISIN birden fazla satırda olabilir** | Garanti raporları her alım lotunu ayrı satır basar. Tekil olan `(extraction_run_id, row_no)`. |
-| **Ağırlık toplamı 1 olmak zorunda değil** | `total` tabanlı ağırlıklar FPD/FTD'ye toplanır (IRF'de ≈ 0,88). |
+| **Saklanan ağırlıklar FTD (`weight_basis = total`)** | Doğrulama raporun bastığı oranla (genelde FPD) yapılır, kayıtlar sonra FTD'ye çevrilip saklanır ([0009](decisions/0009-agirlik-tabani-ftd.md), `extraction/weights.py`). Baseline ve LLM aynı dönüşümü kullanır. Bu yüzden ağırlıkların toplamı 1 değildir. |
 | **Sorunlu kayıt silinmez** | Doğrulamadan geçemeyen kayıt `status = needs_review` olarak saklanır. |
 | **Her değerin kanıtı var** | `page` (1'den başlar) ve `quote` (PDF'teki satırın birebir metni). |
 | **Dönem, tek tarih değil** | `period_start` + `period_end` + `report_kind`. Haftalık raporlar en fazla 7 gün kapsar. |
@@ -73,10 +73,10 @@ PDF ──POST /documents──▶ documents            (Paket C: SHA-256 ile te
 | `instrument_code` | str \| null | `VARCHAR(32)` | Raporda basılan borsa/fon kodu | `"BGP"` |
 | `held_fund_code` | str \| null | `VARCHAR(6)` | **Look-through bağlantısı.** Satır bir fonsa o fonun KAP kodu. Sadece `fund` / `etf` satırlarında dolu olabilir. Borsa kodundan farklı olabilir (GMSTR → FGS). | `"BGP"` |
 | `nominal` | Decimal \| null | `NUMERIC(24,6)` | Adet/nominal | `null` |
-| `value` | Decimal | `NUMERIC(24,6)` | `currency` cinsinden toplam değer | `"40073740.62"` |
-| `currency` | str | `VARCHAR(3)` | ISO 4217, varsayılan `TRY` | `"TRY"` |
-| `weight` | Decimal | `NUMERIC(16,10)` | −1 … 1, oran | `"0.1202"` |
-| `weight_basis` | enum | `VARCHAR(16)` + CHECK | Bkz. §3.4 | `"portfolio"` |
+| `value` | Decimal | `NUMERIC(24,6)` | TL cinsinden toplam değer, dövizli satırda da (karar 0010) | `"40073740.62"` |
+| `currency` | str | `VARCHAR(3)` | Varlığın para birimi, ISO 4217; value'nun birimi değil | `"TRY"` |
+| `weight` | Decimal | `NUMERIC(16,10)` | −1 … 1, oran | `"0.1059"` |
+| `weight_basis` | enum | `VARCHAR(16)` + CHECK | Saklanan kayıtlarda her zaman total (karar 0009) | `"total"` |
 
 ### 3.3 `ReportSummary` / tablo `report_summaries`: fon toplam değer tablosu
 
@@ -90,7 +90,7 @@ Raporun IV. bölümü. Bir run'ın en fazla bir özeti olur.
 | `other_assets` | D) Diğer varlıklar | `NUMERIC(24,6)` | İşaret serbest | `"0"` |
 | `liabilities` | E) Borçlar | `NUMERIC(24,6)` | **≤ 0** | `"-11047843.53"` |
 | `total_value` | Fon toplam değeri (FTD) | `NUMERIC(24,6)` | > 0 | `"378395976.36"` |
-| `currency` | — | `VARCHAR(3)` | Varsayılan `TRY` | `"TRY"` |
+| `currency` | — | `VARCHAR(3)` | Raporun değerleme para birimi; şimdiye kadar hep TRY | `"TRY"` |
 
 A + B + C + D + E ≈ `total_value` olmalı. Bu tutarlılık kontrolü doğrulamada yapılır (tolerans 1,00);
 şema bu nedenle kaydı reddetmez.
@@ -103,6 +103,8 @@ A + B + C + D + E ≈ `total_value` olmalı. Bu tutarlılık kontrolü doğrulam
 | `weight_basis` | `portfolio` FPD'ye göre · `total` FTD'ye göre · `unknown` rapor tek oran veriyor, tabanını yazmıyor |
 | `report_kind` | `monthly` · `weekly` |
 | `status` | `ok` · `needs_review` |
+
+Saklanan kayıtlarda `weight_basis` her zaman `total`'dır. `portfolio` ve `unknown` yalnızca dönüşümden önce görülür; dönüştürülemeyen bir run `needs_review` olur.
 
 Enum'lar veritabanında Postgres ENUM tipi değil, `VARCHAR` + `CHECK` olarak tutulur
 (`.claude/skills/db-migrations`, kural 8). Yeni bir değer eklemek bir migration gerektirir.
@@ -121,6 +123,21 @@ Enum'lar veritabanında Postgres ENUM tipi değil, `VARCHAR` + `CHECK` olarak tu
 | `created_at` | `TIMESTAMPTZ` | Mikrosaniye hassasiyetinde; "en son run" sıralaması buna göre |
 
 ## 4. Paket A için: çıkarım sonucunu yazmak
+
+Standart yol `extraction/ingest.py`'dir: `ingest_baseline()` ve `ingest_llm()` doğrular, FTD'ye çevirir ve `save_extraction_run()`'ı çağırır. `save_extraction_run()`'ı doğrudan yalnızca yeni bir çıkarıcı yazarken kullan.
+
+```python
+from extraction.ingest import ingest_baseline
+
+run = ingest_baseline(                        # doğrula → FTD'ye çevir → tek transaction'da yaz
+    session,
+    document_id=document.id,
+    pages=pages,                              # PDF'in sayfa metinleri
+    meta=meta,                                # ReportMeta ya da None (rapor başlığından okunur)
+)
+```
+
+### Yeni bir çıkarıcı için
 
 ```python
 from uuid import uuid4
@@ -164,12 +181,18 @@ gösterecek.
 - Ağırlıklar `Decimal` olarak gelir; `float`'a çevirmek motorun kararı.
 
 ```python
+from exposure.graph import build_graph
+from exposure.lookthrough import look_through
 from storage.extractions import latest_run, list_holdings
 
 run = latest_run(session, document_id, only_ok=True)
 rows = list_holdings(session, run.id) if run else []
-holdings = [Holding.model_validate(r, from_attributes=True) for r in rows]
+graph = build_graph(rows)          # HoldingRow satırları doğrudan verilebilir
 ```
+
+- `build_graph()` tek grafta birden fazla `weight_basis` görürse hata verir.
+- Sonuçtaki `lookthrough_ready` yalnızca taban `total` ve inceleme bekleyen satır yoksa `true`'dur. `false` ise `review_rows` ve `warnings` alanlarına bak; sonucu kullanıcıya hazır diye gösterme.
+- Nakit ve mevduat `CASH:<currency>` düğümünde toplanır (ör. `CASH:TRY`, `CASH:USD`).
 
 ## 6. Arayüz ve diğer istemciler için: HTTP API
 
@@ -199,14 +222,14 @@ Varsayılan olarak **en son run** döner, inceleme gerektirse bile. `run.status`
 ```json
 {
   "run": {
-    "id": "3f2b8c1e-5d4a-4e0b-9a7c-1b2d3e4f5a6b",
+    "id": "dae5d801-f87a-4712-b4b8-f166d5881cdf",
     "document_id": 1,
     "model": "baseline",
     "prompt_version": null,
     "status": "ok",
     "issues": [],
-    "holding_count": 2,
-    "created_at": "2026-11-03T11:39:36.347233+00:00"
+    "holding_count": 23,
+    "created_at": "2026-11-28T14:26:22.300818"
   },
   "summary": {
     "fund_code": "IRF",
@@ -215,7 +238,7 @@ Varsayılan olarak **en son run** döner, inceleme gerektirse bile. `run.status`
     "report_kind": "weekly",
     "page": 2,
     "quote": "FON TOPLAM DEĞERİ 378.395.976,36 100,00 %",
-    "extraction_run_id": "3f2b8c1e-5d4a-4e0b-9a7c-1b2d3e4f5a6b",
+    "extraction_run_id": "dae5d801-f87a-4712-b4b8-f166d5881cdf",
     "status": "ok",
     "portfolio_value": "332870561.22",
     "cash_equivalents": "1085.71",
@@ -232,8 +255,8 @@ Varsayılan olarak **en son run** döner, inceleme gerektirse bile. `run.status`
       "period_end": "2026-10-02",
       "report_kind": "weekly",
       "page": 1,
-      "quote": "BGP-AK PORTFÖY TL AK 5.884.985,00 6,796958 29/09/26 6,809489 40.073.740,62",
-      "extraction_run_id": "3f2b8c1e-5d4a-4e0b-9a7c-1b2d3e4f5a6b",
+      "quote": "BGP-AK PORTFÖY TL AK 5.884.985,00 6,796958 29/09/26 6,809489 40.073.740,62 12,93 12,02 10,59",
+      "extraction_run_id": "dae5d801-f87a-4712-b4b8-f166d5881cdf",
       "status": "ok",
       "row_no": 4,
       "name": "BGP-AK PORTFÖY",
@@ -244,8 +267,8 @@ Varsayılan olarak **en son run** döner, inceleme gerektirse bile. `run.status`
       "nominal": null,
       "value": "40073740.62",
       "currency": "TRY",
-      "weight": "0.1202",
-      "weight_basis": "portfolio"
+      "weight": "0.1059",
+      "weight_basis": "total"
     }
   ]
 }
@@ -285,8 +308,6 @@ sessizce geçmesin.
 | Konu | Sorumlu | Etkisi |
 |---|---|---|
 | **Exposure JSON formatı** (look-through sonucunun API ve snapshot biçimi) | Yusuf Eren + Ahmet Emre | `snapshots` tablosu ve exposure uç noktaları buna bağlı |
-| **`weight_basis` ve look-through** — motor hangi tabanla çarpacak, `unknown` ne olacak | Yusuf Eren | IRF'de iki taban arasında ≈ %14 fark var |
 | **Bir fonun birden fazla raporu** — referans tarihe göre hangisinin seçileceği nerede yapılacak (sorgu mu, motor mu) | Yusuf Eren + Ahmet Emre | Haftalık rapor yayınlayan fonlar |
 | **`corrections` tablosu ve "geçerli kayıt"** — inceleme ekranındaki düzeltmeler nasıl saklanacak | Ahmet Emre | İnceleme akışı |
-| **Nakit/mevduatın para birimi** — look-through grafı şu an hepsini `CASH:TRY` düğümünde birleştiriyor | Yusuf Eren | Döviz riski yanlış görünür |
 | **Karar 0008'in onayı** | Akif + Yusuf Eren | Run seçimi kuralı |

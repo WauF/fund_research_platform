@@ -99,8 +99,19 @@ class Holding(_ReportScoped):
     # Short positions (açığa satış) and write-downs are printed with a negative nominal, value and
     # weight (IRB, AP7, TYH equities; TPC ETFs; GTF, TPF bonds), so signs are not restricted.
     nominal: Decimal | None = None
-    value: Decimal = Field(description="Total value of the row, in currency; negative if short")
-    currency: str = Field(default="TRY", pattern=r"^[A-Z]{3}$")
+    value: Decimal = Field(
+        description=(
+            "Total value of the row in the report's valuation currency (TL), not in currency;"
+            " negative if short (decision 0010)"
+        )
+    )
+    currency: str = Field(
+        default="TRY",
+        pattern=r"^[A-Z]{3}$",
+        description=(
+            "Currency of the instrument as printed (ISO 4217); value is in TL, not in this currency"
+        ),
+    )
     weight: Decimal = Field(ge=-1, le=1, description="Fraction, not percent (12.02% -> 0.1202)")
     weight_basis: WeightBasis
 
@@ -124,7 +135,11 @@ class ReportSummary(_ReportScoped):
     other_assets: Decimal = Field(default=Decimal(0), description="D) Diğer varlıklar")
     liabilities: Decimal = Field(default=Decimal(0), le=0, description="E) Borçlar, negative")
     total_value: Decimal = Field(gt=0, description="Fund total value (FTD)")
-    currency: str = Field(default="TRY", pattern=r"^[A-Z]{3}$")
+    currency: str = Field(
+        default="TRY",
+        pattern=r"^[A-Z]{3}$",
+        description="Valuation currency of the report; TRY for every KAP report so far",
+    )
 
     def components_gap(self) -> Decimal:
         """Sum of the components minus the reported total value.
