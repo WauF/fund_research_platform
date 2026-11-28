@@ -4,7 +4,7 @@
 | :--- | :--- |
 | Status | Ready for implementation |
 | Owner | Ahmet Emre Kurt (owner of `docs/veri-sozlesmesi.md`) |
-| Branch | `docs/contract-update`, from `origin/main` |
+| Branch | The branch that the owner creates from the current `main` (suggested name: `docs/contract-update`) |
 | Approvals | 3 (Ahmet Emre, Mehmet Akif, Yusuf Eren), because `backend/schemas/` changes |
 | Language | ASD-STE100 Simplified Technical English. The repository documents stay in Turkish. |
 
@@ -13,9 +13,10 @@
 1. Read all of this spec before you change a file.
 2. Do only the work that this spec gives.
 3. If a step in this spec is not possible or is wrong, stop. Report the problem. Do not find a different solution.
-4. Write the identifiers (`REQ-nn`, `AC-nn`) in the pull request description.
-5. Write all repository text in Turkish, as the current documents. This spec gives the necessary Turkish sentences. Use them as they are.
-6. Do not change this file.
+4. The owner gives you a branch that starts from the current `main`. Work only on that branch. Do not create a different branch. Do not fetch or pull.
+5. Write the identifiers (`REQ-nn`, `AC-nn`) in the pull request description.
+6. Write all repository text in Turkish, as the current documents. This spec gives the necessary Turkish sentences. Use them as they are.
+7. Do not change this file.
 
 ## 1. Purpose
 
@@ -165,7 +166,7 @@ There are four changes:
   - Bullet: "Sonuçtaki `lookthrough_ready` yalnızca taban `total` ve inceleme bekleyen satır yoksa `true`'dur. `false` ise `review_rows` ve `warnings` alanlarına bak; sonucu kullanıcıya hazır diye gösterme."
   - Bullet: "Nakit ve mevduat `CASH:<currency>` düğümünde toplanır (ör. `CASH:TRY`, `CASH:USD`)."
   - Before you write the example, make sure that `look_through` and the fields exist on `main` with these names. If a name is different, use the name on `main`.
-- **REQ-11 (§6, example response):** Replace the example JSON with a real response, as section 7 step 6 tells. In the new example, the BGP row must show `"weight": "0.1059"` and `"weight_basis": "total"`.
+- **REQ-11 (§6, example response):** Replace the example JSON with a real response, as section 7 step 5 tells. In the new example, the BGP row must show `"weight": "0.1059"` and `"weight_basis": "total"`.
 - **REQ-12 (§8, open topics):**
   - Remove the row "`weight_basis` ve look-through". Decision 0009 closes it.
   - Remove the row "Nakit/mevduatın para birimi". #25 closes it (`CASH:<currency>`).
@@ -182,24 +183,17 @@ There are four changes:
 | AC-03 | The branch is ready | Run `uv run pytest` in `backend/` | All tests pass, with the same count as on `main`. | REQ-03 |
 | AC-04 | The branch is ready | Run `uv run pytest tests/test_migrations.py` in `backend/` | Pass. A description change gives no model difference. | REQ-03 |
 | AC-05 | The branch is ready | Print the OpenAPI description of `Holding.value` (8.3) | It shows the new text of REQ-04. | REQ-04 |
-| AC-06 | The branch is ready | Compare the §6 example with the output of 7.6 | The values, the weight and the basis are the same. | REQ-11 |
-| AC-07 | The branch is ready | Run `git diff --stat origin/main...` | Only the files in section 3.1 changed. | REQ-13 |
+| AC-06 | The branch is ready | Compare the §6 example with the output of section 7 step 5 | The values, the weight and the basis are the same. | REQ-11 |
+| AC-07 | The branch is ready | Run `git diff --stat main...` | Only the files in section 3.1 changed. | REQ-13 |
 | AC-08 | The pull request is open | Look at the reviews | Three approvals. | Approvals |
 
 ## 7. Implementation procedure
 
-1. Get the latest `main` and create the branch:
-
-   ```bash
-   git fetch origin
-   git switch -c docs/contract-update origin/main
-   ```
-
-2. Read the current files: `docs/veri-sozlesmesi.md`, `backend/schemas/holding.py`, `backend/extraction/ingest.py`, `backend/exposure/graph.py`, `backend/exposure/lookthrough.py` and `docs/decisions/0009-agirlik-tabani-ftd.md`.
-3. Do a check of the facts in section 2 on the current `main`. If a fact is not true now, stop and report it.
-4. Write decision note 0010 (REQ-01, REQ-02).
-5. Change the three descriptions in `backend/schemas/holding.py` (REQ-03, REQ-04).
-6. Make the real example for §6 (REQ-11). Run this from `backend/`:
+1. Read the current files: `docs/veri-sozlesmesi.md`, `backend/schemas/holding.py`, `backend/extraction/ingest.py`, `backend/exposure/graph.py`, `backend/exposure/lookthrough.py` and `docs/decisions/0009-agirlik-tabani-ftd.md`.
+2. Do a check of the facts in section 2 on the current `main`. If a fact is not true now, stop and report it.
+3. Write decision note 0010 (REQ-01, REQ-02).
+4. Change the three descriptions in `backend/schemas/holding.py` (REQ-03, REQ-04).
+5. Make the real example for §6 (REQ-11). Run this from `backend/`:
 
    ```bash
    uv run python - <<'EOF'
@@ -237,11 +231,11 @@ There are four changes:
    ```
 
    Put the output in §6. Keep only the BGP holding, as the current example does. Keep the text "(kısaltılmış)".
-7. Change `docs/veri-sozlesmesi.md` (REQ-05 to REQ-12).
-8. Do REQ-12 for `docs/notes/veri-bulgulari.md` only if #26 is merged.
-9. Do the verification procedure (section 8).
-10. Make one commit. Use this message title: `docs: correct the data contract (values in TL, FTD weights) and add decision 0010`.
-11. Push the branch and open the pull request (section 9).
+6. Change `docs/veri-sozlesmesi.md` (REQ-05 to REQ-12).
+7. Do REQ-12 for `docs/notes/veri-bulgulari.md` only if #26 is merged.
+8. Do the verification procedure (section 8).
+9. Make one commit. Use this message title: `docs: correct the data contract (values in TL, FTD weights) and add decision 0010`.
+10. Push the branch and open the pull request (section 9).
 
 ## 8. Verification procedure
 
@@ -279,14 +273,14 @@ The output must be the text of REQ-04 for `Holding.value`.
 ### 8.4 Scope (AC-07)
 
 ```bash
-git diff --stat origin/main...
+git diff --stat main...
 ```
 
 Only the files in section 3.1 can show.
 
 ## 9. Pull request
 
-- **Title:** the same as the commit title (step 10 of section 7).
+- **Title:** the same as the commit title (step 9 of section 7).
 - **Description:** use the sections of `.github/pull_request_template.md`. Include:
   - a list of the requirements (`REQ-01` to `REQ-13`) and the result of each acceptance check;
   - a sentence that Mehmet Akif Çavuş found the currency problem in #26;
@@ -297,7 +291,7 @@ Only the files in section 3.1 can show.
 
 ## 10. Constraints
 
-- Do not push to `main`. Use the branch in this spec.
+- Do not push to `main`. Work only on the branch that you got.
 - Do not change a type, a constraint or a field name in the schema.
 - Do not write a migration.
 - Keep the pull request to the files in section 3.1.

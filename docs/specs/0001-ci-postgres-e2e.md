@@ -4,7 +4,7 @@
 | :--- | :--- |
 | Status | Ready for implementation |
 | Owner | Ahmet Emre Kurt (Package C: `.github/`, `backend/tests/` setup) |
-| Branch | `feat/ci-postgres`, from `origin/main` |
+| Branch | The branch that the owner creates from the current `main` (suggested name: `feat/ci-postgres`) |
 | Source | `docs/proposals/ci-postgres-e2e/` (prepared by Mehmet Akif Çavuş, merged in #21) |
 | Language | ASD-STE100 Simplified Technical English |
 
@@ -13,8 +13,9 @@
 1. Read all of this spec before you change a file.
 2. Do only the work that this spec gives.
 3. If a step in this spec is not possible or is wrong, stop. Report the problem. Do not find a different solution.
-4. Each requirement has an identifier (`REQ-nn`). Each acceptance check has an identifier (`AC-nn`). Write these identifiers in the pull request description.
-5. Do not change this file.
+4. The owner gives you a branch that starts from the current `main`. Work only on that branch. Do not create a different branch. Do not fetch or pull.
+5. Each requirement has an identifier (`REQ-nn`). Each acceptance check has an identifier (`AC-nn`). Write these identifiers in the pull request description.
+6. Do not change this file.
 
 ## 1. Purpose
 
@@ -113,18 +114,11 @@ This spec adds two checks to the CI:
 | AC-04 | The pull request is open | Look at the CI checks | `backend`, `backend-postgres`, `frontend`, `docker` and `hygiene` are green. | REQ-05, REQ-06 |
 | AC-05 | The pull request is open | Open the log of the `docker` job | The step "Extraction smoke test" ran and passed. | REQ-09, REQ-10 |
 | AC-06 | The pull request is open | Open the log of a `setup-uv` step in `backend` | There is no warning "No file matched". | REQ-08 |
-| AC-07 | The branch is ready | Run `git diff --stat origin/main...` | Only the files in section 3.1 changed, and `docs/proposals/ci-postgres-e2e/` is removed. | REQ-12, REQ-13 |
+| AC-07 | The branch is ready | Run `git diff --stat main...` | Only the files in section 3.1 changed, and `docs/proposals/ci-postgres-e2e/` is removed. | REQ-12, REQ-13 |
 
 ## 7. Implementation procedure
 
-1. Get the latest `main` and create the branch:
-
-   ```bash
-   git fetch origin
-   git switch -c feat/ci-postgres origin/main
-   ```
-
-2. Apply the patch from the repository root:
+1. Apply the patch from the repository root:
 
    ```bash
    git apply --check docs/proposals/ci-postgres-e2e/ci-postgres-e2e.patch
@@ -133,19 +127,19 @@ This spec adds two checks to the CI:
 
    If `git apply --check` shows an error, stop. `main` changed after this spec. Report the error.
 
-3. Add the guard of REQ-03 to `session_factory` in `backend/tests/conftest.py`. Put it before `drop_all`. Use `pytest.fail(...)` or raise `pytest.UsageError(...)` with a message that names the database.
-4. Make sure that the module docstring agrees with REQ-04.
-5. Do a check of REQ-06. Compare the image tag in the new job with `docker-compose.yml`.
-6. Add the text of REQ-11 to `README.md`.
-7. Remove the proposal folder:
+2. Add the guard of REQ-03 to `session_factory` in `backend/tests/conftest.py`. Put it before `drop_all`. Use `pytest.fail(...)` or raise `pytest.UsageError(...)` with a message that names the database.
+3. Make sure that the module docstring agrees with REQ-04.
+4. Do a check of REQ-06. Compare the image tag in the new job with `docker-compose.yml`.
+5. Add the text of REQ-11 to `README.md`.
+6. Remove the proposal folder:
 
    ```bash
    git rm -r docs/proposals/ci-postgres-e2e
    ```
 
-8. Do the verification procedure (section 8).
-9. Make one commit. Use this message title: `test: run the backend suite on Postgres in CI and add an extraction smoke test`.
-10. Push the branch and open the pull request (section 9).
+7. Do the verification procedure (section 8).
+8. Make one commit. Use this message title: `test: run the backend suite on Postgres in CI and add an extraction smoke test`.
+9. Push the branch and open the pull request (section 9).
 
 ## 8. Verification procedure
 
@@ -212,11 +206,11 @@ CAUTION: The smoke test writes the IRF report into the database of the stack. If
 2. Open the pull request.
 3. Make sure that all five checks are green.
 4. Open the logs and do a check of AC-05 and AC-06.
-5. Run `git diff --stat origin/main...` and do a check of AC-07.
+5. Run `git diff --stat main...` and do a check of AC-07.
 
 ## 9. Pull request
 
-- **Title:** the same as the commit title (step 9 of section 7).
+- **Title:** the same as the commit title (step 8 of section 7).
 - **Description:** use the sections of `.github/pull_request_template.md`. Include:
   - a list of the requirements (`REQ-01` to `REQ-13`) and the result of each acceptance check (`AC-01` to `AC-07`);
   - the test counts from 8.1 and 8.2;
@@ -235,7 +229,7 @@ The status check `backend-postgres` is not required until the owner adds it. Git
 
 ## 11. Constraints
 
-- Do not push to `main`. Use the branch in this spec.
+- Do not push to `main`. Work only on the branch that you got.
 - Do not call a real LLM or a market-data API in a test.
 - Do not add a PDF outside `data/raw/`.
 - Keep the pull request to the files in section 3.1.
