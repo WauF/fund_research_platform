@@ -22,6 +22,7 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from extraction import weights
 from extraction.baseline import ReportMeta
 from extraction.numbers import NumberFormat, parse_number, parse_percent
 from extraction.validation import Issue, ValidationResult, validate_report
@@ -190,7 +191,9 @@ def convert(
             )
         except (ValueError, ValidationError) as exc:
             errors.append(f"row {row_no} ({r.quote[:40]!r}) not converted: {exc}")
-    return holdings, summary, errors
+    # The model copies; a weight column that does not name its base is resolved here, from the
+    # numbers (weights.infer_basis), so these reports can still reach look-through.
+    return weights.infer_basis(holdings, summary), summary, errors
 
 
 def extract_with_llm(

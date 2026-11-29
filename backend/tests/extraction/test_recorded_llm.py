@@ -30,6 +30,22 @@ def test_there_is_a_recorded_run():
     assert RECORDINGS, "no recorded LLM run in tests/recorded/"
 
 
+# Runs whose report itself does not add up: validation must flag exactly this, every time.
+EXPECTED_ISSUES = {
+    # EIB prints the weight of its ters repo and two TPP rows as a fraction (0,4365246724) in a
+    # column of percentages (%0,18): read as percent they are 100x too small, and so is the sum.
+    "EIB_2026-09__claude-opus-5-5": [
+        ("weight_value_mismatch", 39),
+        ("weight_value_mismatch", 40),
+        ("weight_value_mismatch", 41),
+        ("weights_mismatch", None),
+    ],
+    # ZBJ's table lists 97.82% of its own portfolio value: the printed row percentages add up to
+    # 97.822688 and no printed line is left out (checked against the page image).
+    "ZBJ_2026-09__claude-opus-5-5": [("holdings_value_mismatch", None)],
+}
+
+
 @pytest.mark.parametrize("path", RECORDINGS, ids=lambda p: p.stem)
 def test_recording_replays_and_validates(path):
     recording = load(path)
@@ -37,7 +53,7 @@ def test_recording_replays_and_validates(path):
     extraction, check = replay(recording)
     assert extraction.errors == []
     assert extraction.holdings, "the reply converted to no rows"
-    assert check.ok, check.issues
+    assert [(i.code, i.row_no) for i in check.issues] == EXPECTED_ISSUES.get(path.stem, [])
 
 
 @pytest.mark.parametrize("path", RECORDINGS, ids=lambda p: p.stem)
