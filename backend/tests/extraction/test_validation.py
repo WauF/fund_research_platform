@@ -14,6 +14,7 @@ import pytest
 
 from extraction.baseline import ReportMeta, parse_report
 from extraction.validation import (
+    _check_row_weights,
     fund_code_in_quote,
     normalize_text,
     quote_in_page,
@@ -295,6 +296,57 @@ def test_irf_small_row_weight_x5(irf):
     assert codes(result) == ["weight_value_mismatch"]
     flagged = [h.held_fund_code for h in result.holdings if h.status is Status.NEEDS_REVIEW]
     assert flagged == ["TMV"]  # a row-level issue: the other 22 rows stay ok
+    # Our misread, not the report's: 0,40 is nowhere on the printed line.
+    assert "0,40 is not one of the row's printed percentages" in result.issues[0].message
+
+
+def test_irf_small_row_value_misread_points_at_the_printed_value(irf):
+    # Value x10, weight read right: the weight is the line's real value / portfolio value.
+    tmv = irf_row(irf, "TMV")
+    result = validate_report(irf_with(irf, "TMV", value=tmv.value * 10), irf.summary, IRF_PAGES)
+    weight_issue = next(i for i in result.issues if i.code == "weight_value_mismatch")
+    assert weight_issue.message.endswith(
+        "0,08% is 261.168,05 / portfolio value (another number on the line)"
+    )
+
+
+# KAP's own printing errors (September 2026): the value is right, the printed FPD is not.
+# Lines and totals as the reports print them.
+KAP_MISPRINTS = [
+    (
+        "TPC",  # FPD computed from the USD nominal: 835.998,44 / 5.207.186.090,13 = 0,016%
+        "Yurtdışı Futures USD 835.998,44 40.905.654,47 100,00 0,02",
+        AssetType.CASH, "40905654.47", "0.0002", "5207186090.13", "5248576619.79",
+        "0,02% is 835.998,44 / portfolio value (another number on the line)",
+    ),
+    (
+        "BGP",  # FPD 6,05 printed; the printed FTD 5,72 is value / total value
+        "TC ZIRAAT BANKASI TL 12/10/26 11 37,80 2.730.038.788,00 28/08/26 2.857.266.075,00"
+        " 37,800000 2.825.628.856,93 19,10 6,05 5,72",
+        AssetType.DEPOSIT, "2825628856.93", "0.0605", "49453860819.26", "49427688305.12",
+        "The printed 5,72 is value / total value: the row's other weight agrees",
+    ),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "fund,quote,asset_type,value,weight,portfolio,total,hint", KAP_MISPRINTS, ids=["TPC", "BGP"]
+)
+def test_kap_misprint_is_flagged_and_explained(
+    irf, fund, quote, asset_type, value, weight, portfolio, total, hint
+):
+    row = irf.holdings[0].model_copy(
+        update={
+            "fund_code": fund, "quote": quote, "asset_type": asset_type, "isin": None,
+            "value": Decimal(value), "weight": Decimal(weight),
+        }
+    )  # fmt: skip
+    summary = irf.summary.model_copy(
+        update={"portfolio_value": Decimal(portfolio), "total_value": Decimal(total)}
+    )
+    (issue,) = _check_row_weights([row], summary)
+    assert issue.code == "weight_value_mismatch"  # still flagged: a person decides
+    assert issue.message.endswith(hint)
 
 
 def test_irf_dropped_row(irf):

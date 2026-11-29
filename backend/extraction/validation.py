@@ -140,6 +140,8 @@ def _check_row_weights(holdings: Sequence[Holding], summary: ReportSummary) -> l
     Catches a weight misread on a row too small to move the weight total (IRF TMV is 0.08%).
     Skipped where the weight is not value / base: derivatives (notional value), 0-weight currency
     rows (counted under cash equivalents) and rows with an unknown base.
+    The message also says which number on the printed line does explain the weight, if one does
+    (_explain_weight), so a reviewer sees at once whether the report or the extraction is wrong.
     """
     base = {WeightBasis.PORTFOLIO: summary.portfolio_value, WeightBasis.TOTAL: summary.total_value}
     issues = []
@@ -149,14 +151,54 @@ def _check_row_weights(holdings: Sequence[Holding], summary: ReportSummary) -> l
             continue
         implied = h.value / value_base
         if abs(implied - h.weight) > ROW_WEIGHT_TOLERANCE:
-            issues.append(
-                Issue(
-                    "weight_value_mismatch",
-                    f"weight {h.weight:.4f}, but value / {h.weight_basis} value is {implied:.4f}",
-                    h.row_no,
-                )
-            )
+            message = f"weight {h.weight:.4f}, but value / {h.weight_basis} value is {implied:.4f}"
+            if hint := _explain_weight(h, base):
+                message = f"{message}. {hint}"
+            issues.append(Issue("weight_value_mismatch", message, h.row_no))
     return issues
+
+
+def _tr_number(token: str) -> Decimal | None:
+    """The token as a tr number (1.234,56), or None if it is not one (a name, a date)."""
+    try:
+        return parse_number(token, "tr")
+    except ValueError:
+        return None
+
+
+def _percent_text(fraction: Decimal) -> str:
+    return f"{fraction * 100:.2f}".replace(".", ",")
+
+
+def _explain_weight(h: Holding, bases: dict[WeightBasis, Decimal]) -> str | None:
+    """Which number on the printed line explains a weight that value / base does not.
+
+    States facts only; the reviewer decides whether the report or the extraction is wrong:
+    - another printed weight of the row is value / its base: the value agrees with the report's
+      other weight, so the weight that was read looks misprinted (BGP Ziraat: FPD 6,05 printed,
+      but the printed FTD 5,72 is value / total value);
+    - the weight is another number on the line / base: TPC's 0,02 is its USD nominal 835.998,44 /
+      portfolio value. The same hint shows an extraction error: after a value misread x10, the
+      weight is the real value on the line / base.
+    If the weight that was read is not among the printed percentages at all, that is said first:
+    then the extraction misread it, whatever else agrees.
+    Percentages are compared as printed, to 2 decimals.
+    """
+    numbers = [(t, n) for t in h.quote.split() if (n := _tr_number(t)) is not None]
+    percents = {_percent_text(n / 100) for _, n in numbers[-3:]}  # group %, FPD, FTD
+    printed = _percent_text(h.weight)
+    if printed not in percents:
+        return f"{printed} is not one of the row's printed percentages: it was misread"
+    for basis, base in bases.items():
+        if basis is h.weight_basis or not base:
+            continue
+        other = _percent_text(h.value / base)
+        if other in percents and other != printed:
+            return f"The printed {other} is value / {basis} value: the row's other weight agrees"
+    for text, n in numbers[:-3]:
+        if n != abs(h.value) and _percent_text(n / bases[h.weight_basis]) == printed:
+            return f"{printed}% is {text} / {h.weight_basis} value (another number on the line)"
+    return None
 
 
 def _check_totals(holdings: Sequence[Holding], summary: ReportSummary) -> list[Issue]:
