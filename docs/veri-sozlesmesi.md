@@ -42,7 +42,7 @@ PDF ──POST /documents──▶ documents            (Paket C: SHA-256 ile te
 | **Borç her zaman ≤ 0** | `ReportSummary.liabilities` raporda pozitif basılsa bile negatif saklanır. İşareti düzeltmek çıkarımın işi. |
 | **`value` her zaman TL** | KAP raporlarının değer sütunu TL'dir; dövizli satırlarda da `value` TL tutar. `currency` varlığın kendi para birimidir (ör. ECA `APP US EQUITY`: `currency = USD`, `value` = 7.336.875,85 TL). Karar [0010](decisions/0010-deger-para-birimi.md). |
 | **Aynı ISIN birden fazla satırda olabilir** | Garanti raporları her alım lotunu ayrı satır basar. Tekil olan `(extraction_run_id, row_no)`. |
-| **Saklanan ağırlıklar FTD (`weight_basis = total`)** | Doğrulama raporun bastığı oranla (genelde FPD) yapılır, kayıtlar sonra FTD'ye çevrilip saklanır ([0009](decisions/0009-agirlik-tabani-ftd.md), `extraction/weights.py`). Baseline ve LLM aynı dönüşümü kullanır. Bu yüzden ağırlıkların toplamı 1 değildir. |
+| **Saklanan ağırlıklar FTD (`weight_basis = total`)** | `ok` olan run'larda kayıtlar FTD'dir. Doğrulama raporun bastığı oranla (genelde FPD) yapılır, kayıtlar sonra FTD'ye çevrilip saklanır ([0009](decisions/0009-agirlik-tabani-ftd.md), `extraction/weights.py`). Baseline ve LLM aynı dönüşümü kullanır. Bu yüzden ağırlıkların toplamı 1 değildir. `needs_review` bir run'da çevrilemeyen satırlar kalabilir (bkz. §3.4). |
 | **Sorunlu kayıt silinmez** | Doğrulamadan geçemeyen kayıt `status = needs_review` olarak saklanır. |
 | **Her değerin kanıtı var** | `page` (1'den başlar) ve `quote` (PDF'teki satırın birebir metni). |
 | **Dönem, tek tarih değil** | `period_start` + `period_end` + `report_kind`. Haftalık raporlar en fazla 7 gün kapsar. |
@@ -76,7 +76,7 @@ PDF ──POST /documents──▶ documents            (Paket C: SHA-256 ile te
 | `value` | Decimal | `NUMERIC(24,6)` | TL cinsinden toplam değer, dövizli satırda da (karar 0010) | `"40073740.62"` |
 | `currency` | str | `VARCHAR(3)` | Varlığın para birimi, ISO 4217; value'nun birimi değil | `"TRY"` |
 | `weight` | Decimal | `NUMERIC(16,10)` | −1 … 1, oran | `"0.1059"` |
-| `weight_basis` | enum | `VARCHAR(16)` + CHECK | Saklanan kayıtlarda her zaman total (karar 0009) | `"total"` |
+| `weight_basis` | enum | `VARCHAR(16)` + CHECK | `ok` run'larda her zaman `total` (karar 0009); `needs_review` run'da `portfolio` ya da `unknown` olabilir | `"total"` |
 
 ### 3.3 `ReportSummary` / tablo `report_summaries`: fon toplam değer tablosu
 
@@ -104,7 +104,7 @@ A + B + C + D + E ≈ `total_value` olmalı. Bu tutarlılık kontrolü doğrulam
 | `report_kind` | `monthly` · `weekly` |
 | `status` | `ok` · `needs_review` |
 
-Saklanan kayıtlarda `weight_basis` her zaman `total`'dır. `portfolio` ve `unknown` yalnızca dönüşümden önce görülür; dönüştürülemeyen bir run `needs_review` olur.
+`ok` olan run'larda `weight_basis` her zaman `total`'dır. `needs_review` bir run'da `portfolio` ya da `unknown` satırlar kalabilir (özet tablo bulunamadıysa veya taban bilinmiyorsa); bunlar look-through'a girmez (`lookthrough_ready = false`).
 
 Enum'lar veritabanında Postgres ENUM tipi değil, `VARCHAR` + `CHECK` olarak tutulur
 (`.claude/skills/db-migrations`, kural 8). Yeni bir değer eklemek bir migration gerektirir.
@@ -124,7 +124,7 @@ Enum'lar veritabanında Postgres ENUM tipi değil, `VARCHAR` + `CHECK` olarak tu
 
 ## 4. Paket A için: çıkarım sonucunu yazmak
 
-Standart yol `extraction/ingest.py`'dir: `ingest_baseline()` ve `ingest_llm()` doğrular, FTD'ye çevirir ve `save_extraction_run()`'ı çağırır. `save_extraction_run()`'ı doğrudan yalnızca yeni bir çıkarıcı yazarken kullan.
+Standart yol `extraction/ingest.py`'dir: `ingest_baseline()` ve `ingest_llm()` doğrular, çevrilebilen satırları FTD'ye çevirir ve `save_extraction_run()`'ı çağırır. `save_extraction_run()`'ı doğrudan yalnızca yeni bir çıkarıcı yazarken kullan.
 
 ```python
 from extraction.ingest import ingest_baseline
