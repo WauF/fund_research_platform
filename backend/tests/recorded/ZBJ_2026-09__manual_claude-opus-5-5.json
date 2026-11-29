@@ -5,7 +5,7 @@
  "report_kind": "monthly",
  "pdf_path": "data/raw/ZBJ/ZBJ_2026-09.pdf",
  "pdf_sha256": "1e9ad5c9c3193c0837a1b90f605061ed254c836cb382db9d87305c1ed1b90f75",
- "model": "claude-opus-5-5",
+ "model": "manual/claude-opus-5-5",
  "prompt_version": "2026-10-31.1",
  "produced_by": "Manual run: a Claude session answered the request, not an API call and not blind to our pipeline. Sections, asset types and names were read from the page text; value and weight were taken from each fixed-layout line with a small helper (the 2-decimal amount and the percentage after it). Deposit names keep the bank code the report prints; no bank names were added.",
  "recorded_at": "2026-11-29T18:07:25+00:00",

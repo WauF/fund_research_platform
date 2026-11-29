@@ -66,6 +66,8 @@ def infer_basis(holdings: Sequence[Holding], summary: ReportSummary | None) -> l
       other base, and at least half of the voting rows fit it; on a tie, the smaller total error;
     - otherwise the rows stay unknown and cannot reach look-through.
     Rows that do not fit the chosen base keep it all the same: validation then flags them.
+    Decision 0013. The model's own answer (basis "unknown") stays in the run's raw_output, so the
+    inference can be seen afterwards.
     """
     unknown = [h for h in holdings if h.weight_basis is WeightBasis.UNKNOWN]
     if summary is None or not unknown:

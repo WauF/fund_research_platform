@@ -34,7 +34,7 @@ def test_there_is_a_recorded_run():
 EXPECTED_ISSUES = {
     # EIB prints the weight of its ters repo and two TPP rows as a fraction (0,4365246724) in a
     # column of percentages (%0,18): read as percent they are 100x too small, and so is the sum.
-    "EIB_2026-09__claude-opus-5-5": [
+    "EIB_2026-09__manual_claude-opus-5-5": [
         ("weight_value_mismatch", 39),
         ("weight_value_mismatch", 40),
         ("weight_value_mismatch", 41),
@@ -42,7 +42,7 @@ EXPECTED_ISSUES = {
     ],
     # ZBJ's table lists 97.82% of its own portfolio value: the printed row percentages add up to
     # 97.822688 and no printed line is left out (checked against the page image).
-    "ZBJ_2026-09__claude-opus-5-5": [("holdings_value_mismatch", None)],
+    "ZBJ_2026-09__manual_claude-opus-5-5": [("holdings_value_mismatch", None)],
 }
 
 
@@ -50,6 +50,8 @@ EXPECTED_ISSUES = {
 def test_recording_replays_and_validates(path):
     recording = load(path)
     assert recording["produced_by"] and recording["model"] and recording["pdf_sha256"]
+    # Every run here was answered by hand: the database and the review screen must say so.
+    assert recording["model"].startswith("manual/"), recording["model"]
     extraction, check = replay(recording)
     assert extraction.errors == []
     assert extraction.holdings, "the reply converted to no rows"
@@ -70,7 +72,7 @@ def test_recorded_input_is_the_pdf_text_today(path):
 
 def test_irf_recording_matches_the_baseline():
     """Same rows as the rule-based baseline: quote, value, FPD weight, ISIN, fund code."""
-    extraction, _ = replay(load(RECORDED / "IRF_2026-09__claude-opus-5-5.json"))
+    extraction, _ = replay(load(RECORDED / "IRF_2026-09__manual_claude-opus-5-5.json"))
     baseline = parse_report(IRF_PAGES, IRF_META)
 
     def key(h):
@@ -86,7 +88,7 @@ def test_irf_recording_matches_the_baseline():
 
 
 def test_recording_is_stale_when_the_prompt_changes():
-    recording = load(RECORDED / "IRF_2026-09__claude-opus-5-5.json")
+    recording = load(RECORDED / "IRF_2026-09__manual_claude-opus-5-5.json")
     client = RecordedClient(recording)
     with pytest.raises(StaleRecording, match="system"):
         client.complete_json("a different prompt", "=== PAGE 1 ===\n", {})

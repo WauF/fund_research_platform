@@ -5,7 +5,7 @@
  "report_kind": "monthly",
  "pdf_path": "data/raw/EIB/EIB_2026-09.pdf",
  "pdf_sha256": "9cadc9a5fbea9e17eb876b7b5e85055d96eddc8b3b8b0a896bbff9bf8bc78058",
- "model": "claude-opus-5-5",
+ "model": "manual/claude-opus-5-5",
  "prompt_version": "2026-10-31.1",
  "produced_by": "Manual run: a Claude session answered the request; not blind to our pipeline (it wrote it), not an API call. Rows read from the page text only.",
  "recorded_at": "2026-11-29T18:05:48+00:00",

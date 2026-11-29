@@ -5,7 +5,7 @@
  "report_kind": "monthly",
  "pdf_path": "data/raw/GPZ/GPZ_2026-09.pdf",
  "pdf_sha256": "0fa684e9d8c0e798a303d03c52d6eaec2a99946663268f1eb481434e5c2b04c8",
- "model": "claude-opus-5-5",
+ "model": "manual/claude-opus-5-5",
  "prompt_version": "2026-10-31.1",
  "produced_by": "Manual run: a Claude session answered the request, not an API call and not blind to our pipeline. Rows, sections, asset types and names were read from the page text; for these long fixed-layout lines the value and weight were taken as the last printed tokens with a small helper.",
  "recorded_at": "2026-11-29T18:06:29+00:00",

@@ -24,7 +24,7 @@ from storage.extractions import list_holdings
 from tests.extraction.test_baseline import IRF_META, IRF_PAGES
 from tests.extraction.test_boundaries import _raw
 
-RECORDING = Path(__file__).parents[1] / "recorded" / "IRF_2026-09__claude-opus-5-5.json"
+RECORDING = Path(__file__).parents[1] / "recorded" / "IRF_2026-09__manual_claude-opus-5-5.json"
 
 
 def recording(**row_changes) -> dict:
@@ -60,7 +60,7 @@ def test_llm_run_saved_on_total_basis(session, document):
     run = save(session, document, recording())
 
     assert run.status is Status.OK, run.issues
-    assert (run.model, run.prompt_version) == ("claude-opus-5-5", "2026-10-31.1")
+    assert (run.model, run.prompt_version) == ("manual/claude-opus-5-5", "2026-10-31.1")
     assert json.loads(run.raw_output)["number_format"] == "tr"
     rows = list_holdings(session, run.id)
     assert len(rows) == 23
