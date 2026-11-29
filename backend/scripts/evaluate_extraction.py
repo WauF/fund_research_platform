@@ -3,6 +3,8 @@
 Run from backend/:
     uv run python -m scripts.evaluate_extraction baseline [FUND ...]
     uv run python -m scripts.evaluate_extraction recorded [FUND ...]   # tests/recorded/ LLM runs
+    LLM_BASE_URL=... LLM_API_KEY=... LLM_MODEL=... \
+    uv run python -m scripts.evaluate_extraction live [FUND ...]       # calls the model now
 Scores every fund that has a gold file in data/gold/. Writes the details to
 evaluations/results/eval_<source>.json (git-ignored). Gold files with draft rows are marked
 UNVERIFIED: until each row is checked against the PDF, their scores are not accuracy.
@@ -16,6 +18,8 @@ from pathlib import Path
 
 from extraction.baseline import UnsupportedTemplate, parse_report
 from extraction.evaluate import Score, read_gold, score
+from extraction.llm import LLMClient, extract_with_llm
+from extraction.llm_client import OpenAICompatibleClient
 from extraction.pdf_text import extract_pages
 from schemas.holding import Holding
 from scripts.ingest_corpus import _meta, read_corpus
@@ -27,8 +31,22 @@ RECORDED = ROOT / "backend" / "tests" / "recorded"
 RESULTS = ROOT / "backend" / "evaluations" / "results"
 
 
-def predicted(source: str, fund_code: str) -> tuple[list[Holding], str] | None:
-    """The rows an extractor produced for this fund, and a label for the run; None if none."""
+def predicted(
+    source: str, fund_code: str, client: LLMClient | None = None
+) -> tuple[list[Holding], str] | None:
+    """The rows an extractor produced for this fund, and a label for the run; None if none.
+
+    live: one call to the model in LLM_BASE_URL / LLM_API_KEY / LLM_MODEL (or the given client),
+    on the report's real page text. Never in CI: tests block the network.
+    """
+    if source == "live":
+        [row] = read_corpus(ROOT / "data" / "corpus.csv", [fund_code])
+        meta = _meta(row)
+        if meta is None:
+            return None  # no period in corpus.csv (e.g. FGS): the run could not be placed
+        client = client or OpenAICompatibleClient.from_env()
+        extraction = extract_with_llm(extract_pages(ROOT / row["local_path"]), meta, client)
+        return extraction.holdings, extraction.model
     if source == "baseline":
         [row] = read_corpus(ROOT / "data" / "corpus.csv", [fund_code])
         try:
@@ -65,7 +83,7 @@ def as_dict(fund_code: str, run: str, s: Score) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("source", choices=["baseline", "recorded"])
+    parser.add_argument("source", choices=["baseline", "recorded", "live"])
     parser.add_argument("funds", nargs="*")
     args = parser.parse_args()
 
