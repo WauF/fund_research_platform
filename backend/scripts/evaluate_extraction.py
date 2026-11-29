@@ -6,7 +6,8 @@ Run from backend/:
     LLM_BASE_URL=... LLM_API_KEY=... LLM_MODEL=... \
     uv run python -m scripts.evaluate_extraction live [FUND ...]       # calls the model now
 Scores every fund that has a gold file in data/gold/. Writes the details to
-evaluations/results/eval_<source>.json (git-ignored). Gold files with draft rows are marked
+evaluations/results/eval_<source>.json (git-ignored); for LLM runs that includes the raw output,
+prompt version, extraction errors and validation issues. Gold files with draft rows are marked
 UNVERIFIED: until each row is checked against the PDF, their scores are not accuracy.
 """
 
@@ -14,13 +15,15 @@ from __future__ import annotations
 
 import argparse
 import json
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from extraction.baseline import UnsupportedTemplate, parse_report
 from extraction.evaluate import Score, read_gold, score
-from extraction.llm import LLMClient, extract_with_llm
+from extraction.llm import LLMClient, LLMExtraction, extract_with_llm, validate_extraction
 from extraction.llm_client import OpenAICompatibleClient
 from extraction.pdf_text import extract_pages
+from extraction.validation import ValidationResult
 from schemas.holding import Holding
 from scripts.ingest_corpus import _meta, read_corpus
 from scripts.llm_manual import replay
@@ -31,13 +34,27 @@ RECORDED = ROOT / "backend" / "tests" / "recorded"
 RESULTS = ROOT / "backend" / "evaluations" / "results"
 
 
-def predicted(
-    source: str, fund_code: str, client: LLMClient | None = None
-) -> tuple[list[Holding], str] | None:
-    """The rows an extractor produced for this fund, and a label for the run; None if none.
+@dataclass
+class Run:
+    """What an extractor produced for one report.
+
+    For LLM runs (recorded, live) the whole extraction and its validation come along, so a result
+    can show the raw output and every validation issue next to the score: a run whose quotes don't
+    match the PDF can still match gold on every field, and F1 alone would hide that.
+    """
+
+    holdings: list[Holding]
+    label: str
+    extraction: LLMExtraction | None = None
+    validation: ValidationResult | None = None
+
+
+def predicted(source: str, fund_code: str, client: LLMClient | None = None) -> Run | None:
+    """The run an extractor produced for this fund; None if there is none.
 
     live: one call to the model in LLM_BASE_URL / LLM_API_KEY / LLM_MODEL (or the given client),
-    on the report's real page text. Never in CI: tests block the network.
+    on the report's real page text, then validate_extraction on the same pages. Never in CI:
+    tests block the network.
     """
     if source == "live":
         [row] = read_corpus(ROOT / "data" / "corpus.csv", [fund_code])
@@ -45,27 +62,29 @@ def predicted(
         if meta is None:
             return None  # no period in corpus.csv: the run could not be placed in time
         client = client or OpenAICompatibleClient.from_env()
-        extraction = extract_with_llm(extract_pages(ROOT / row["local_path"]), meta, client)
-        return extraction.holdings, extraction.model
+        pages = extract_pages(ROOT / row["local_path"])
+        extraction = extract_with_llm(pages, meta, client)
+        validation = validate_extraction(extraction, pages)
+        return Run(extraction.holdings, extraction.model, extraction, validation)
     if source == "baseline":
         [row] = read_corpus(ROOT / "data" / "corpus.csv", [fund_code])
         try:
             result = parse_report(extract_pages(ROOT / row["local_path"]), _meta(row))
         except UnsupportedTemplate:
             return None
-        return result.holdings, "baseline"
+        return Run(result.holdings, "baseline")
     recordings = sorted(RECORDED.glob(f"{fund_code}_*.json"))
     if not recordings:
         return None
     recording = json.loads(recordings[-1].read_text(encoding="utf-8"))
-    extraction, _ = replay(recording)
-    return extraction.holdings, recording["model"]
+    extraction, validation = replay(recording)
+    return Run(extraction.holdings, recording["model"], extraction, validation)
 
 
-def as_dict(fund_code: str, run: str, s: Score) -> dict:
-    return {
+def as_dict(fund_code: str, run: Run, s: Score) -> dict:
+    out = {
         "fund": fund_code,
-        "run": run,
+        "run": run.label,
         "gold_verified": s.gold_verified,
         "gold_rows": s.gold_rows,
         "predicted_rows": s.predicted_rows,
@@ -79,6 +98,21 @@ def as_dict(fund_code: str, run: str, s: Score) -> dict:
         "basis_mismatches": s.basis_mismatches,
         "mistakes": s.mistakes,
     }
+    if run.extraction is not None:
+        out |= {
+            "run_id": str(run.extraction.run_id),
+            "model": run.extraction.model,
+            "prompt_version": run.extraction.prompt_version,
+            "extraction_errors": run.extraction.errors,
+        }
+    if run.validation is not None:
+        out |= {
+            "validation_ok": run.validation.ok,
+            "validation_issues": [asdict(i) for i in run.validation.issues],
+        }
+    if run.extraction is not None:
+        out["raw_output"] = run.extraction.raw_output  # last: it is long
+    return out
 
 
 def main() -> None:
@@ -97,11 +131,13 @@ def main() -> None:
         if run is None:
             print(f"{code:4} skipped: no gold file or no {args.source} run")
             continue
-        s = score(run[0], read_gold(gold_path))
-        results.append(as_dict(code, run[1], s))
+        s = score(run.holdings, read_gold(gold_path))
+        results.append(as_dict(code, run, s))
         flag = "" if s.gold_verified else "  UNVERIFIED GOLD (draft rows): not an accuracy number"
+        if run.validation is not None and not run.validation.ok:
+            flag += f"  {len(run.validation.issues)} validation issue(s)"
         print(
-            f"{code:4} {run[1]:16} F1={s.f1:.3f} P={s.precision:.3f} R={s.recall:.3f} "
+            f"{code:4} {run.label:16} F1={s.f1:.3f} P={s.precision:.3f} R={s.recall:.3f} "
             f"rows {s.correct}/{s.gold_rows} max weight err={s.max_weight_error_pp} pp{flag}"
         )
     RESULTS.mkdir(parents=True, exist_ok=True)
