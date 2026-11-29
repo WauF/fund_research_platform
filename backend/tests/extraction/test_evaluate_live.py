@@ -41,6 +41,10 @@ def test_live_source_extracts_the_real_pdf_and_scores_it():
     assert (s.f1, s.correct, s.gold_rows) == (1.0, 23, 23)
 
 
-def test_live_source_skips_a_report_without_a_period():
-    # FGS has no period in corpus.csv: a live run could not be placed in time.
-    assert predicted("live", "FGS", client=RecordedClient(irf_recording())) is None
+def test_live_source_skips_a_report_without_a_period(monkeypatch):
+    # A corpus row without a period: a live run could not be placed in time. Built here, not
+    # taken from data/corpus.csv, whose rows get their periods filled in (FGS did, #38).
+    row = {"fund_code": "XYZ", "period_start": "", "period_end": "", "report_kind": "weekly",
+           "local_path": "data/raw/IRF/IRF_2026-09.pdf"}  # fmt: skip
+    monkeypatch.setattr("scripts.evaluate_extraction.read_corpus", lambda path, funds: [row])
+    assert predicted("live", "XYZ", client=RecordedClient(irf_recording())) is None

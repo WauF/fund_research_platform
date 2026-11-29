@@ -43,7 +43,7 @@ def predicted(
         [row] = read_corpus(ROOT / "data" / "corpus.csv", [fund_code])
         meta = _meta(row)
         if meta is None:
-            return None  # no period in corpus.csv (e.g. FGS): the run could not be placed
+            return None  # no period in corpus.csv: the run could not be placed in time
         client = client or OpenAICompatibleClient.from_env()
         extraction = extract_with_llm(extract_pages(ROOT / row["local_path"]), meta, client)
         return extraction.holdings, extraction.model
