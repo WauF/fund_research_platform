@@ -227,3 +227,9 @@ taranmış) açıkça "desteklenmiyor" olarak reddediliyor. LLM çıkarımı bu 
     birimindedir (TL); `currency` aracın para birimidir". Şema ve sözleşme ortak, üç kişinin onayı
     gerekiyor. Aynı incelemede: `CAD` para birimi tablosunda yoktu, IDY'nin CAD nakdi `TRY` sayılıp
     `CASH:TRY` düğümüne karışıyordu; düzeltildi.
+    *(29.11, Akif'in TPC kontrolü:)* TPC "Yurtdışı Futures USD Nakit Teminatı": nominal 835.998,44
+    **USD**, değer 40.905.654,47 **TL**; oran tam 48,930300, raporun kendi Döviz satırındaki USD kuru.
+    FPD toplamı yalnızca TL değerlerle tutuyor (835.998,44 ile 40 milyon eksik kalıyor). Kural:
+    **nominal aracın para biriminde, değer TL** (nominal × raporun kuru). KAP'ın bu satırdaki 0,02'si
+    de buradan: oranı USD nominalden hesaplamış (835.998,44 / FPD = %0,016). Bu satırda "USD" adın
+    parçası (döviz cinsi sütunu boş); ad artık grup başlığından alınıyor.

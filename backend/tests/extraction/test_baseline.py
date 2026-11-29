@@ -214,6 +214,10 @@ NAME_ROWS = (
     " 3.211.835,62 0,65 0,25 0,25\n"
     "VIOP Nakit Teminatı\n"
     "VIOP Nakit Teminatı 65.404.388,00 65.404.388,00 100,00 35,87\n"
+    # TPC: "USD" is part of the name here; the rest of the name is on the next line.
+    "Yurtdışı Futures USD Nakit Teminatı\n"
+    "Yurtdışı Futures USD 835.998,44 40.905.654,47 100,00 0,02\n"
+    "Nakit Teminatı\n"
     "Döviz\n"
     "USD USD ABD 123.210,72 48,731190 30/09/26 48,930300 6.028.737,49 0,00 0,00 2,01\n"
     "CAD CAD CAD 142,20 27,375246 30/09/26 34,453200 4.899,25 0,00 0,00 0,00\n"
@@ -229,7 +233,7 @@ def named():
 def test_names_have_no_amounts_or_dates(named):
     assert [h.name for h in named] == [
         "AKBNK", "AKBNK", "EUPWR", "EUPWR", "TPP", "TPP", "BPP",
-        "VIOP Nakit Teminatı", "USD", "CAD",
+        "VIOP Nakit Teminatı", "Yurtdışı Futures USD Nakit Teminatı", "USD", "CAD",
     ]  # fmt: skip
     assert [h.isin for h in named[:4]] == ["TRAAKBNK91N6"] * 2 + ["TREEUPW00019"] * 2
 
@@ -237,13 +241,24 @@ def test_names_have_no_amounts_or_dates(named):
 def test_instrument_code_only_where_one_is_printed(named):
     # A bank or a currency is not an instrument code (gold rule 9); tickers and market codes are.
     assert [h.instrument_code for h in named] == [
-        "AKBNK", "AKBNK", "EUPWR", "EUPWR", "TPP", "TPP", "BPP", None, None, None,
+        "AKBNK", "AKBNK", "EUPWR", "EUPWR", "TPP", "TPP", "BPP", None, None, None, None,
     ]  # fmt: skip
 
 
 def test_currency_rows_keep_their_currency(named):
     # CAD is not in CURRENCIES; it used to become TRY and merge into the CASH:TRY node.
     assert [h.currency for h in named[-2:]] == ["USD", "CAD"]
+
+
+def test_foreign_collateral_value_is_tl_and_nominal_is_not_read_as_value(named):
+    # TPC row 6: 835.998,44 is the USD nominal, 40.905.654,47 the TL value (x 48,9303, the USD
+    # rate the report prints); 0,02 is FPD (KAP computed it from the USD nominal: a printing error).
+    usd_collateral = named[8]
+    assert (usd_collateral.currency, usd_collateral.value, usd_collateral.weight) == (
+        "USD",
+        Decimal("40905654.47"),
+        Decimal("0.0002"),
+    )
 
 
 def test_money_market_lots_are_one_graph_leaf(named):

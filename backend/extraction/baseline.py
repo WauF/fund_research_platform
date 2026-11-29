@@ -123,6 +123,7 @@ class _Row:
     asset_type: AssetType
     nums: list[Decimal]
     extra: list[str] = field(default_factory=list)
+    header: str = ""  # the group or sub-group header above the row ('VIOP Nakit Teminatı')
 
 
 def _n(text: str) -> Decimal:
@@ -212,6 +213,7 @@ def _rows(pages: list[str], title: str) -> tuple[list[_Row], Decimal | None]:
     rows: list[_Row] = []
     current: _Row | None = None
     group: AssetType | None = None
+    header = ""
     portfolio_total: Decimal | None = None
     inside = False
     for page_no, page in enumerate(pages, 1):
@@ -237,14 +239,14 @@ def _rows(pages: list[str], title: str) -> tuple[list[_Row], Decimal | None]:
             ):
                 continue
             if line in GROUPS:
-                group, current = GROUPS[line], None
+                group, header, current = GROUPS[line], line, None
                 continue
             if line.startswith("GRUP TOPLAMI"):
                 current = None
                 continue
             nums = _trailing_numbers(line)
             if group is not None and len(nums) >= 3:
-                current = _Row(page_no, raw.strip(), group, nums)
+                current = _Row(page_no, raw.strip(), group, nums, header=header)
                 rows.append(current)
             elif current is not None:
                 current.extra.append(line)
@@ -338,7 +340,14 @@ def _row_name(
       a continuation line ('AKBNK TL A'), else the name of an earlier row with the same ISIN
       (a second lot of the same share).
     The printed line is kept as a last resort, so no row is lost.
+
+    A cash row whose words are the start of its group header is named after the header: TPC prints
+    'Yurtdışı Futures USD 835.998,44 ...' with 'Nakit Teminatı' on the next line, under the header
+    'Yurtdışı Futures USD Nakit Teminatı'. There 'USD' is part of the name, not a currency column.
     """
+    leading = _leading_words(tokens)
+    if row.asset_type is AssetType.CASH and leading and row.header.startswith(leading):
+        return row.header
     if cur_at == 0:
         # Only currency rows start with their currency; anything else keeps the printed line.
         return currency if row.asset_type is AssetType.CASH else row.line
