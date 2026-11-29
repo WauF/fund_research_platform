@@ -206,6 +206,13 @@ taranmış) açıkça "desteklenmiyor" olarak reddediliyor. LLM çıkarımı bu 
     ölçmek de "baseline'a benzerlik" ölçer. Her satır PDF'le tek tek kontrol edilip `TASLAK` notu
     kaldırılmadan bu dosyalardan doğruluk sayısı verilmez. `scripts/evaluate_extraction.py` taslak
     satır içeren dosyayı UNVERIFIED diye işaretliyor.
+    *(29.11: kapandı. Akif 4 dosyanın 270 satırını `scripts/gold_review.py` sayfasında PDF şeridine
+    bakarak tek tek kontrol etti, `TASLAK` kalmadı. Düzeltmeler hep ad / araç kodundaydı, puanlanan
+    alanlarda değil: VİOP ve mevduat satırlarının kodları boşaltıldı, kirli VİOP adları sadeleştirildi,
+    iki satıra bölünmüş adlar tamamlandı. TPC satır 7'de FGS korundu. Özet dosyaları mekanik
+    kontrol edildi: her değer atıf yapılan sayfada basılı, bileşenler toplama kuruşu kuruşuna eşit.
+    Baseline dördünde F1 = 1,000. Bunlar geliştirme raporları; çapa etkisine karşı her dosyada ikinci
+    bir kişinin 5 rastgele satıra bakması gerekiyor, görülmemiş raporlarda ölçüm held-out set'le.)*
 11. **ISIN'siz satırın kimliği değer değil (25.11, Yusuf'un #23 incelemesi).** Değerlendirme ISIN'siz
     satırları yalnızca değerle eşleştiriyordu; adı tamamen yanlış satır F1 = 1,0 alıyordu. Artık para
     birimi + `instrument_code` ya da ad (tam kelime olarak) da tutmalı. Genel kural: bir eşleştirme
