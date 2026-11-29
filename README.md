@@ -72,6 +72,48 @@ pre-commit install
 
 Ortam değişkenleri: `cp .env.example .env`.
 
+### Frontend: mock ve gerçek veri
+
+Frontend her özelliği (`documents`, `holdings`, `pdf`, `corrections`, `exposure`) ayrı ayrı mock
+veriden ya da backend'den okuyabilir. Değişkenler yalnızca Next.js sunucusunda, istek anında
+okunur; tarayıcı backend'i hiç çağırmaz. Aynı build her değerle çalışır.
+
+| Değişken | Değerler | Varsayılan | Anlamı |
+|---|---|---|---|
+| `DATA_SOURCE` | `mock`, `api` | `mock` | `mock`: tüm özellikler mock veri kullanır. `api`: `MOCK_FEATURES` dışındaki tüm özellikler backend'i kullanır. |
+| `MOCK_FEATURES` | virgülle ayrılmış özellik listesi | boş | Yalnızca `DATA_SOURCE=api` iken kullanılır. |
+| `API_URL` | URL | `http://localhost:8000` | Backend adresi. |
+| `MOCK_PDF_DIR` | klasör | `../data/raw` | Mock `pdf` özelliği için KAP PDF'lerinin klasörü (`<klasör>/<KOD>/<dosya adı>`). |
+
+Mock veriler `frontend/src/lib/mock/data/` altındadır. Bilinmeyen bir değer sayfada değişkeni ve
+değeri adıyla gösteren bir hata verir. Mock kullanan özellikler başlıkta `MOCK: ...` rozetiyle görünür.
+
+```bash
+# Hepsi mock (backend gerekmez)
+cd frontend
+cp .env.example .env.local     # DATA_SOURCE=mock
+npm run dev
+
+# Gerçek veri; henüz uç noktası olmayan özellikler mock
+DATA_SOURCE=api MOCK_FEATURES=pdf,corrections,exposure API_URL=http://localhost:8000 npm run dev
+```
+
+`docker compose` varsayılan olarak `DATA_SOURCE=api` ve `MOCK_FEATURES=pdf,corrections,exposure`
+kullanır. Bir uç nokta backend'e eklenince o özelliği listeden çıkarın.
+
+Mevcut uç noktaların TypeScript tipleri backend'in OpenAPI dokümanından üretilir
+(`frontend/src/lib/api/schema.d.ts`). Backend API'si değişince yeniden üretin:
+
+```bash
+cd backend
+uv run python -c "import json; from app.main import app; print(json.dumps(app.openapi(), indent=2))" > ../frontend/src/lib/api/openapi.json
+cd ../frontend
+npm run gen:api
+```
+
+Henüz backend'de olmayan uç noktaların (PDF, düzeltmeler, maruziyet) geçici tipleri
+`frontend/src/lib/api/provisional.ts` içindedir.
+
 ## Çalışma kuralları
 
 - `main`'e doğrudan push yok. Branch: `feat/...`, `fix/...`. Commit: `feat:`, `fix:`, `test:` önekli.
