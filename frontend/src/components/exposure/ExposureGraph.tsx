@@ -58,6 +58,10 @@ export function graphLayout(graph: Graph): { direction: "UD" | "LR"; height: num
   return { direction: "LR", height: Math.min(900, Math.max(520, widest * nodeSpacing + 60)), nodeSpacing };
 }
 
+/** The graph box fits the viewport: it is at most this tall, and at least GRAPH_MIN_HEIGHT. */
+export const GRAPH_MAX_HEIGHT = "70vh";
+export const GRAPH_MIN_HEIGHT = 320;
+
 function shortLabel(label: string): string {
   return label.length > 28 ? `${label.slice(0, 27)}…` : label;
 }
@@ -171,6 +175,49 @@ export function ExposureGraph({
     };
   }, [graph, exposures]);
 
+  // A plain wheel or two-finger scroll moves the page, not the graph. vis-network zooms on every
+  // wheel event on its canvas, so a capture listener on the container stops it before it gets
+  // there. Zooming stays on a pinch (the browser sends it as a wheel event with ctrlKey) and on
+  // Ctrl/⌘ + wheel. Safari sends a trackpad pinch as gesture events instead, handled below.
+  useEffect(() => {
+    const element = container.current;
+    if (!element) return;
+    let gesturing = false;
+    let startScale = 1;
+
+    const onWheel = (event: WheelEvent) => {
+      if (gesturing || !(event.ctrlKey || event.metaKey)) event.stopPropagation();
+    };
+    type GestureEvent = UIEvent & { scale: number; clientX: number; clientY: number };
+    const onGestureStart = (event: Event) => {
+      event.preventDefault();
+      gesturing = true;
+      startScale = network.current?.getScale() ?? 1;
+    };
+    const onGestureChange = (event: Event) => {
+      event.preventDefault();
+      const instance = network.current;
+      if (!instance) return;
+      const scale = Math.min(10, Math.max(0.02, startScale * (event as GestureEvent).scale));
+      instance.moveTo({ scale, animation: false });
+    };
+    const onGestureEnd = (event: Event) => {
+      event.preventDefault();
+      gesturing = false;
+    };
+
+    element.addEventListener("wheel", onWheel, { capture: true });
+    element.addEventListener("gesturestart", onGestureStart);
+    element.addEventListener("gesturechange", onGestureChange);
+    element.addEventListener("gestureend", onGestureEnd);
+    return () => {
+      element.removeEventListener("wheel", onWheel, { capture: true });
+      element.removeEventListener("gesturestart", onGestureStart);
+      element.removeEventListener("gesturechange", onGestureChange);
+      element.removeEventListener("gestureend", onGestureEnd);
+    };
+  }, []);
+
   useEffect(() => {
     const instance = network.current;
     if (!instance) return;
@@ -181,12 +228,13 @@ export function ExposureGraph({
     }
   }, [selected, graph]);
 
+  // The layout height is an upper bound: the graph never gets taller than most of the viewport.
   const height = graphLayout(graph).height;
   return (
     <div className="relative">
       <div
         ref={container}
-        style={{ height }}
+        style={{ height: `min(${height}px, ${GRAPH_MAX_HEIGHT})`, minHeight: GRAPH_MIN_HEIGHT }}
         className="w-full rounded-lg border border-zinc-200 bg-white"
         role="img"
         aria-label={`Maruziyet grafı: ${graph.nodes.length} düğüm, ${graph.edges.length} kenar`}
@@ -198,6 +246,7 @@ export function ExposureGraph({
       >
         Sığdır
       </button>
+      <p className="mt-1 text-xs text-zinc-500">Yakınlaştırmak için iki parmakla sıkıştırın veya ⌘/Ctrl ile kaydırın.</p>
     </div>
   );
 }

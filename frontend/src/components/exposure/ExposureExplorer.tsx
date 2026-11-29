@@ -19,7 +19,7 @@ const ExposureGraph = dynamic(() => import("./ExposureGraph").then((module) => m
 
 function GraphPlaceholder({ text }: { text: string }) {
   return (
-    <div className="flex h-[520px] items-center justify-center rounded-lg border border-dashed border-zinc-300 bg-white text-sm text-zinc-500">
+    <div className="flex h-[min(520px,70vh)] min-h-[320px] items-center justify-center rounded-lg border border-dashed border-zinc-300 bg-white text-sm text-zinc-500">
       {text}
     </div>
   );
