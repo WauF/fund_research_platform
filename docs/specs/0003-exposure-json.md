@@ -85,7 +85,7 @@ These values come from `look_through` on `main` (`top_k_paths=2`). The fixtures 
 
 - `backend/app/exposure_format.py` (new): the response models and the conversion function.
 - `backend/tests/test_exposure_format.py` (new): the tests.
-- `docs/decisions/0011-exposure-json.md` (new).
+- `docs/decisions/0012-exposure-json.md` (new).
 - `docs/veri-sozlesmesi.md`: one new section and one row in §8.
 
 ### 3.2 Out of scope
@@ -243,8 +243,8 @@ These values come from `look_through` on `main` (`top_k_paths=2`). The fixtures 
 
 ### 5.4 Documentation
 
-- **REQ-14:** Create `docs/decisions/0011-exposure-json.md` from `docs/decisions/0000-template.md`:
-  - Title: `# 0011 — Exposure JSON formatı`
+- **REQ-14:** Create `docs/decisions/0012-exposure-json.md` from `docs/decisions/0000-template.md`:
+  - Title: `# 0012 — Exposure JSON formatı`
   - Durum: `önerildi (Paket B'nin onayı bekleniyor)`
   - Karar verenler: `Ahmet Emre Kurt`
   - Bağlam: section 2.1 and the problem: the engine gives a Python object, the API and the screens need a stable format.
@@ -256,9 +256,9 @@ These values come from `look_through` on `main` (`top_k_paths=2`). The fixtures 
   - Sonuçları: a new field in the engine does not change the API; a new field in the API needs only a change in `app/exposure_format.py`.
   - An example: the JSON of AC-02, short (two exposures and one path each are enough).
 - **REQ-15:** In `docs/veri-sozlesmesi.md`:
-  - Add a new section after §6: `## 6a. Exposure JSON`. Give a table of the top-level fields of `ExposureResponse` with one line for each, and a link to decision 0011.
+  - Add a new section after §6: `## 6a. Exposure JSON`. Give a table of the top-level fields of `ExposureResponse` with one line for each, and a link to decision 0012.
   - Write that weights here are JSON numbers, not strings (REQ-02).
-  - In §8, remove the row "Exposure JSON formatı". Decision 0011 closes it.
+  - In §8, remove the row "Exposure JSON formatı". Decision 0012 closes it.
 - **REQ-16:** The change must not touch a file outside section 3.1.
 
 ## 6. Acceptance criteria
@@ -294,8 +294,8 @@ For tests that need `lookthrough_ready = true`, load a fixture and set `weight_b
 4. Write `backend/app/exposure_format.py` (REQ-01 to REQ-13).
 5. Write `backend/tests/test_exposure_format.py` (AC-01 to AC-14).
 6. Run the tests. Correct the code until all tests pass. Do not change a test to make it pass if the test agrees with this spec.
-7. Make the example for decision 0011. Run the conversion of AC-02 and print `model_dump_json(indent=2)`. Make it short, as REQ-14 tells.
-8. Write decision note 0011 (REQ-14).
+7. Make the example for decision 0012. Run the conversion of AC-02 and print `model_dump_json(indent=2)`. Make it short, as REQ-14 tells.
+8. Write decision note 0012 (REQ-14).
 9. Change `docs/veri-sozlesmesi.md` (REQ-15).
 10. Do the verification procedure (section 8).
 11. Make one commit. Use this message title: `feat: define the Exposure JSON format and convert look-through results to it`.
@@ -337,7 +337,7 @@ Only the files in section 3.1 can show.
 - **Description:** use the sections of `.github/pull_request_template.md`. Include:
   - a list of the requirements (`REQ-01` to `REQ-16`) and the result of each acceptance check;
   - the short example JSON;
-  - a sentence for Yusuf Eren: the engine does not change; please make sure that the conversion uses the fields of `LookThroughResult` correctly, and approve decision 0011;
+  - a sentence for Yusuf Eren: the engine does not change; please make sure that the conversion uses the fields of `LookThroughResult` correctly, and approve decision 0012;
   - a note that this closes the item "Exposure JSON formatı taslağı" of the sprint plan for Package B, after his review.
 - **Reviewers:** Yusuf Eren Nalbant (required) and Mehmet Akif Çavuş.
 
