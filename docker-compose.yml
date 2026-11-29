@@ -107,6 +107,8 @@ services:
     restart: unless-stopped
     environment:
       API_URL: http://api:8000
+      DATA_SOURCE: ${DATA_SOURCE:-api}
+      MOCK_FEATURES: ${MOCK_FEATURES:-pdf,corrections,exposure}
     depends_on:
       api:
         condition: service_healthy
