@@ -310,6 +310,29 @@ def test_irf_small_row_value_misread_points_at_the_printed_value(irf):
     )
 
 
+@pytest.mark.parametrize(
+    "quote",
+    [
+        # Garanti (en format, % signs) and a single ratio column (Astra): a correctly read 0,07
+        # must not be called a misread just because the line is not the standard template.
+        "TRSAKFK52718 AK FİNANSAL 05.05.2027 TRSAKFK52718 10.27% 4 18,320,000.00 0 0 107.12"
+        " 633,845.68 0.07% 0.06%",
+        "ARASE Doğu Aras Enerji 1,24 633.845,68 %0,07",
+    ],
+    ids=["garanti", "single_ratio"],
+)
+def test_other_layouts_get_the_plain_message(irf, quote):
+    # Review on #32. The report itself is inconsistent here: value / portfolio value is 0.0050.
+    row = irf.holdings[0].model_copy(
+        update={"quote": quote, "value": Decimal("633845.68"), "weight": Decimal("0.0007")}
+    )
+    summary = irf.summary.model_copy(
+        update={"portfolio_value": Decimal("126769136"), "total_value": Decimal("126800000")}
+    )
+    (issue,) = _check_row_weights([row], summary)
+    assert issue.message == "weight 0.0007, but value / portfolio value is 0.0050"
+
+
 # KAP's own printing errors (September 2026): the value is right, the printed FPD is not.
 # Lines and totals as the reports print them.
 KAP_MISPRINTS = [

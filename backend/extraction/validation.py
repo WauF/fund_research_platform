@@ -158,6 +158,10 @@ def _check_row_weights(holdings: Sequence[Holding], summary: ReportSummary) -> l
     return issues
 
 
+# A number as the standard template prints it: 1.234,56 or 0,07 (no %, no en format).
+_TR_NUMBER = re.compile(r"^-?\d{1,3}(?:\.\d{3})*,\d+$")
+
+
 def _tr_number(token: str) -> Decimal | None:
     """The token as a tr number (1.234,56), or None if it is not one (a name, a date)."""
     try:
@@ -183,8 +187,21 @@ def _explain_weight(h: Holding, bases: dict[WeightBasis, Decimal]) -> str | None
     If the weight that was read is not among the printed percentages at all, that is said first:
     then the extraction misread it, whatever else agrees.
     Percentages are compared as printed, to 2 decimals.
+
+    Only lines in the standard template's shape get a hint: ending with at least three
+    tr-format numbers (<value> <group %> <FPD %> [<FTD %>]). Other layouts (Garanti's
+    "0.07% 0.06%", a single "%0,07" column) would make a correctly read weight look misread,
+    so they keep the plain message (review on #32).
     """
-    numbers = [(t, n) for t in h.quote.split() if (n := _tr_number(t)) is not None]
+    tokens = h.quote.split()
+    trailing = 0
+    for token in reversed(tokens):
+        if not _TR_NUMBER.match(token):
+            break
+        trailing += 1
+    if trailing < 3:
+        return None
+    numbers = [(t, n) for t in tokens if (n := _tr_number(t)) is not None]
     percents = {_percent_text(n / 100) for _, n in numbers[-3:]}  # group %, FPD, FTD
     printed = _percent_text(h.weight)
     if printed not in percents:
