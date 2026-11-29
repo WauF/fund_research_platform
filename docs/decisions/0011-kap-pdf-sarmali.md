@@ -1,4 +1,4 @@
-# 0010 — KAP'ın Java sarmalındaki PDF'ler
+# 0011 — KAP'ın Java sarmalındaki PDF'ler
 
 - **Tarih:** 2026-11-29
 - **Durum:** önerildi (Paket A ve C'nin onayı bekleniyor)

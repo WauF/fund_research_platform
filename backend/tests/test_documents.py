@@ -84,7 +84,7 @@ def test_non_pdf_is_rejected(client, session_factory, s3) -> None:
 
 
 def kap_wrap(payload: bytes) -> bytes:
-    """A file as KAP serves it: a Java-serialized byte[] around the PDF (decision 0010)."""
+    """A file as KAP serves it: a Java-serialized byte[] around the PDF (decision 0011)."""
     return KAP_WRAPPER_HEADER + len(payload).to_bytes(4, "big") + payload
 
 
