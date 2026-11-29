@@ -1,0 +1,920 @@
+{
+  "root_fund": "IRF",
+  "reference_date": "2026-10-02",
+  "weight_basis": "total",
+  "status": "ready",
+  "params": {
+    "cutoff": 0.0005,
+    "top_k_paths": 5
+  },
+  "inputs": [
+    {
+      "fund_code": "BGP",
+      "period_end": null,
+      "extraction_run_id": null,
+      "document_id": null
+    },
+    {
+      "fund_code": "DLY",
+      "period_end": null,
+      "extraction_run_id": null,
+      "document_id": null
+    },
+    {
+      "fund_code": "ECA",
+      "period_end": null,
+      "extraction_run_id": null,
+      "document_id": null
+    },
+    {
+      "fund_code": "EIB",
+      "period_end": null,
+      "extraction_run_id": null,
+      "document_id": null
+    },
+    {
+      "fund_code": "GPB",
+      "period_end": null,
+      "extraction_run_id": null,
+      "document_id": null
+    },
+    {
+      "fund_code": "GPZ",
+      "period_end": null,
+      "extraction_run_id": null,
+      "document_id": null
+    },
+    {
+      "fund_code": "GTF",
+      "period_end": null,
+      "extraction_run_id": null,
+      "document_id": null
+    },
+    {
+      "fund_code": "ICH",
+      "period_end": null,
+      "extraction_run_id": null,
+      "document_id": null
+    },
+    {
+      "fund_code": "ICN",
+      "period_end": null,
+      "extraction_run_id": null,
+      "document_id": null
+    },
+    {
+      "fund_code": "IOO",
+      "period_end": null,
+      "extraction_run_id": null,
+      "document_id": null
+    },
+    {
+      "fund_code": "IRB",
+      "period_end": null,
+      "extraction_run_id": null,
+      "document_id": null
+    },
+    {
+      "fund_code": "IRF",
+      "period_end": "2026-10-02",
+      "extraction_run_id": "6c7c7f82-2f75-41ab-9a47-c8328f796805",
+      "document_id": 1
+    },
+    {
+      "fund_code": "NJR",
+      "period_end": null,
+      "extraction_run_id": null,
+      "document_id": null
+    },
+    {
+      "fund_code": "PGD",
+      "period_end": null,
+      "extraction_run_id": null,
+      "document_id": null
+    },
+    {
+      "fund_code": "PPI",
+      "period_end": null,
+      "extraction_run_id": null,
+      "document_id": null
+    },
+    {
+      "fund_code": "PTO",
+      "period_end": null,
+      "extraction_run_id": null,
+      "document_id": null
+    },
+    {
+      "fund_code": "SUA",
+      "period_end": null,
+      "extraction_run_id": null,
+      "document_id": null
+    },
+    {
+      "fund_code": "TE4",
+      "period_end": null,
+      "extraction_run_id": null,
+      "document_id": null
+    },
+    {
+      "fund_code": "TMV",
+      "period_end": null,
+      "extraction_run_id": null,
+      "document_id": null
+    },
+    {
+      "fund_code": "TPF",
+      "period_end": null,
+      "extraction_run_id": null,
+      "document_id": null
+    },
+    {
+      "fund_code": "ZBJ",
+      "period_end": null,
+      "extraction_run_id": null,
+      "document_id": null
+    }
+  ],
+  "total": 0.8797,
+  "coverage": 0.0680913948,
+  "max_date_gap_days": 0,
+  "exposures": [
+    {
+      "key": "FUND:BGP",
+      "kind": "unresolved",
+      "label": "BGP-AK PORTFÖY",
+      "asset_type": "fund",
+      "isin": "TRYAKPO00625",
+      "fund_code": "BGP",
+      "currency": "TRY",
+      "weight": 0.1059,
+      "paths": [
+        {
+          "path": [
+            "FUND:IRF",
+            "FUND:BGP"
+          ],
+          "weight": 0.1059
+        }
+      ]
+    },
+    {
+      "key": "FUND:IOO",
+      "kind": "unresolved",
+      "label": "IOO - İŞ PORTFÖY",
+      "asset_type": "fund",
+      "isin": "TRYISPO00969",
+      "fund_code": "IOO",
+      "currency": "TRY",
+      "weight": 0.1046,
+      "paths": [
+        {
+          "path": [
+            "FUND:IRF",
+            "FUND:IOO"
+          ],
+          "weight": 0.1046
+        }
+      ]
+    },
+    {
+      "key": "FUND:IRB",
+      "kind": "unresolved",
+      "label": "IRB-İSTANBUL",
+      "asset_type": "fund",
+      "isin": "TRYISTP00836",
+      "fund_code": "IRB",
+      "currency": "TRY",
+      "weight": 0.0981,
+      "paths": [
+        {
+          "path": [
+            "FUND:IRF",
+            "FUND:IRB"
+          ],
+          "weight": 0.0981
+        }
+      ]
+    },
+    {
+      "key": "FUND:ZBJ",
+      "kind": "unresolved",
+      "label": "ZBJ-ZİRAAT",
+      "asset_type": "fund",
+      "isin": "TRYZIPO00394",
+      "fund_code": "ZBJ",
+      "currency": "TRY",
+      "weight": 0.0856,
+      "paths": [
+        {
+          "path": [
+            "FUND:IRF",
+            "FUND:ZBJ"
+          ],
+          "weight": 0.0856
+        }
+      ]
+    },
+    {
+      "key": "FUND:DLY",
+      "kind": "unresolved",
+      "label": "DLY-DENİZ",
+      "asset_type": "fund",
+      "isin": "TRMDLYWWWWW9",
+      "fund_code": "DLY",
+      "currency": "TRY",
+      "weight": 0.0835,
+      "paths": [
+        {
+          "path": [
+            "FUND:IRF",
+            "FUND:DLY"
+          ],
+          "weight": 0.0835
+        }
+      ]
+    },
+    {
+      "key": "FUND:PPI",
+      "kind": "unresolved",
+      "label": "PPI-YAPI KREDİ",
+      "asset_type": "fund",
+      "isin": "TRYYAPO00865",
+      "fund_code": "PPI",
+      "currency": "TRY",
+      "weight": 0.0817,
+      "paths": [
+        {
+          "path": [
+            "FUND:IRF",
+            "FUND:PPI"
+          ],
+          "weight": 0.0817
+        }
+      ]
+    },
+    {
+      "key": "FUND:GPZ",
+      "kind": "unresolved",
+      "label": "GPZ-GARANTİ",
+      "asset_type": "fund",
+      "isin": "TRYGAPO00615",
+      "fund_code": "GPZ",
+      "currency": "TRY",
+      "weight": 0.0811,
+      "paths": [
+        {
+          "path": [
+            "FUND:IRF",
+            "FUND:GPZ"
+          ],
+          "weight": 0.0811
+        }
+      ]
+    },
+    {
+      "key": "CASH:TRY",
+      "kind": "asset",
+      "label": "TEB A.Ş.",
+      "asset_type": "cash",
+      "isin": null,
+      "fund_code": null,
+      "currency": "TRY",
+      "weight": 0.0573,
+      "paths": [
+        {
+          "path": [
+            "FUND:IRF",
+            "CASH:TRY"
+          ],
+          "weight": 0.0573
+        }
+      ]
+    },
+    {
+      "key": "FUND:TPF",
+      "kind": "unresolved",
+      "label": "TPF-TACİRLER",
+      "asset_type": "fund",
+      "isin": "TRYTACP00019",
+      "fund_code": "TPF",
+      "currency": "TRY",
+      "weight": 0.0392,
+      "paths": [
+        {
+          "path": [
+            "FUND:IRF",
+            "FUND:TPF"
+          ],
+          "weight": 0.0392
+        }
+      ]
+    },
+    {
+      "key": "FUND:TE4",
+      "kind": "unresolved",
+      "label": "TE4-TEB PORTFÖY",
+      "asset_type": "fund",
+      "isin": "TRYTEBP00187",
+      "fund_code": "TE4",
+      "currency": "TRY",
+      "weight": 0.0304,
+      "paths": [
+        {
+          "path": [
+            "FUND:IRF",
+            "FUND:TE4"
+          ],
+          "weight": 0.0304
+        }
+      ]
+    },
+    {
+      "key": "FUND:SUA",
+      "kind": "unresolved",
+      "label": "SUA-ÜNLÜ PORTFÖY",
+      "asset_type": "fund",
+      "isin": "TRYDUUM00010",
+      "fund_code": "SUA",
+      "currency": "TRY",
+      "weight": 0.0285,
+      "paths": [
+        {
+          "path": [
+            "FUND:IRF",
+            "FUND:SUA"
+          ],
+          "weight": 0.0285
+        }
+      ]
+    },
+    {
+      "key": "FUND:GPB",
+      "kind": "unresolved",
+      "label": "GPB-GARANTİ",
+      "asset_type": "fund",
+      "isin": "TRYGAPO00029",
+      "fund_code": "GPB",
+      "currency": "TRY",
+      "weight": 0.0158,
+      "paths": [
+        {
+          "path": [
+            "FUND:IRF",
+            "FUND:GPB"
+          ],
+          "weight": 0.0158
+        }
+      ]
+    },
+    {
+      "key": "FUND:EIB",
+      "kind": "unresolved",
+      "label": "EIB-ASTRA",
+      "asset_type": "fund",
+      "isin": "TRYISVH00029",
+      "fund_code": "EIB",
+      "currency": "TRY",
+      "weight": 0.0127,
+      "paths": [
+        {
+          "path": [
+            "FUND:IRF",
+            "FUND:EIB"
+          ],
+          "weight": 0.0127
+        }
+      ]
+    },
+    {
+      "key": "FUND:ICH",
+      "kind": "unresolved",
+      "label": "ICH-PARDUS",
+      "asset_type": "fund",
+      "isin": "TRYA1PY00313",
+      "fund_code": "ICH",
+      "currency": "TRY",
+      "weight": 0.0116,
+      "paths": [
+        {
+          "path": [
+            "FUND:IRF",
+            "FUND:ICH"
+          ],
+          "weight": 0.0116
+        }
+      ]
+    },
+    {
+      "key": "FUND:NJR",
+      "kind": "unresolved",
+      "label": "NJR-NUROL",
+      "asset_type": "fund",
+      "isin": "TRYNRPO00144",
+      "fund_code": "NJR",
+      "currency": "TRY",
+      "weight": 0.0115,
+      "paths": [
+        {
+          "path": [
+            "FUND:IRF",
+            "FUND:NJR"
+          ],
+          "weight": 0.0115
+        }
+      ]
+    },
+    {
+      "key": "FUND:PTO",
+      "kind": "unresolved",
+      "label": "PTO-PARDUS",
+      "asset_type": "fund",
+      "isin": "TRYA1PY00537",
+      "fund_code": "PTO",
+      "currency": "TRY",
+      "weight": 0.0098,
+      "paths": [
+        {
+          "path": [
+            "FUND:IRF",
+            "FUND:PTO"
+          ],
+          "weight": 0.0098
+        }
+      ]
+    },
+    {
+      "key": "FUND:GTF",
+      "kind": "unresolved",
+      "label": "GTF-AZİMUT",
+      "asset_type": "fund",
+      "isin": "TRMBD1WWWWW5",
+      "fund_code": "GTF",
+      "currency": "TRY",
+      "weight": 0.0067,
+      "paths": [
+        {
+          "path": [
+            "FUND:IRF",
+            "FUND:GTF"
+          ],
+          "weight": 0.0067
+        }
+      ]
+    },
+    {
+      "key": "FUND:ECA",
+      "kind": "unresolved",
+      "label": "ECA-GLOBAL MD",
+      "asset_type": "fund",
+      "isin": "TRMECKWWWWW5",
+      "fund_code": "ECA",
+      "currency": "TRY",
+      "weight": 0.0063,
+      "paths": [
+        {
+          "path": [
+            "FUND:IRF",
+            "FUND:ECA"
+          ],
+          "weight": 0.0063
+        }
+      ]
+    },
+    {
+      "key": "FUND:PGD",
+      "kind": "unresolved",
+      "label": "PGD-ASTRA",
+      "asset_type": "fund",
+      "isin": "TRYQPYS00300",
+      "fund_code": "PGD",
+      "currency": "TRY",
+      "weight": 0.0057,
+      "paths": [
+        {
+          "path": [
+            "FUND:IRF",
+            "FUND:PGD"
+          ],
+          "weight": 0.0057
+        }
+      ]
+    },
+    {
+      "key": "ISIN:TRENETG00027",
+      "kind": "asset",
+      "label": "NETGL",
+      "asset_type": "equity",
+      "isin": "TRENETG00027",
+      "fund_code": null,
+      "currency": "TRY",
+      "weight": 0.0026,
+      "paths": [
+        {
+          "path": [
+            "FUND:IRF",
+            "ISIN:TRENETG00027"
+          ],
+          "weight": 0.0026
+        }
+      ]
+    },
+    {
+      "key": "FUND:TMV",
+      "kind": "unresolved",
+      "label": "TMV-TERA PORTFÖY",
+      "asset_type": "fund",
+      "isin": "TRYTRPY00058",
+      "fund_code": "TMV",
+      "currency": "TRY",
+      "weight": 0.0007,
+      "paths": [
+        {
+          "path": [
+            "FUND:IRF",
+            "FUND:TMV"
+          ],
+          "weight": 0.0007
+        }
+      ]
+    },
+    {
+      "key": "FUND:ICN",
+      "kind": "unresolved",
+      "label": "ICN-İSTANBUL",
+      "asset_type": "fund",
+      "isin": "TRYISTP00539",
+      "fund_code": "ICN",
+      "currency": "TRY",
+      "weight": 0.0004,
+      "paths": [
+        {
+          "path": [
+            "FUND:IRF",
+            "FUND:ICN"
+          ],
+          "weight": 0.0004
+        }
+      ]
+    }
+  ],
+  "unresolved": [
+    {
+      "fund_code": "BGP",
+      "weight": 0.1059,
+      "reason": "no_report"
+    },
+    {
+      "fund_code": "DLY",
+      "weight": 0.0835,
+      "reason": "no_report"
+    },
+    {
+      "fund_code": "ECA",
+      "weight": 0.0063,
+      "reason": "no_report"
+    },
+    {
+      "fund_code": "EIB",
+      "weight": 0.0127,
+      "reason": "no_report"
+    },
+    {
+      "fund_code": "GPB",
+      "weight": 0.0158,
+      "reason": "no_report"
+    },
+    {
+      "fund_code": "GPZ",
+      "weight": 0.0811,
+      "reason": "no_report"
+    },
+    {
+      "fund_code": "GTF",
+      "weight": 0.0067,
+      "reason": "no_report"
+    },
+    {
+      "fund_code": "ICH",
+      "weight": 0.0116,
+      "reason": "no_report"
+    },
+    {
+      "fund_code": "ICN",
+      "weight": 0.0004,
+      "reason": "no_report"
+    },
+    {
+      "fund_code": "IOO",
+      "weight": 0.1046,
+      "reason": "no_report"
+    },
+    {
+      "fund_code": "IRB",
+      "weight": 0.0981,
+      "reason": "no_report"
+    },
+    {
+      "fund_code": "NJR",
+      "weight": 0.0115,
+      "reason": "no_report"
+    },
+    {
+      "fund_code": "PGD",
+      "weight": 0.0057,
+      "reason": "no_report"
+    },
+    {
+      "fund_code": "PPI",
+      "weight": 0.0817,
+      "reason": "no_report"
+    },
+    {
+      "fund_code": "PTO",
+      "weight": 0.0098,
+      "reason": "no_report"
+    },
+    {
+      "fund_code": "SUA",
+      "weight": 0.0285,
+      "reason": "no_report"
+    },
+    {
+      "fund_code": "TE4",
+      "weight": 0.0304,
+      "reason": "no_report"
+    },
+    {
+      "fund_code": "TMV",
+      "weight": 0.0007,
+      "reason": "no_report"
+    },
+    {
+      "fund_code": "TPF",
+      "weight": 0.0392,
+      "reason": "no_report"
+    },
+    {
+      "fund_code": "ZBJ",
+      "weight": 0.0856,
+      "reason": "no_report"
+    }
+  ],
+  "review_rows": [],
+  "cycles": [],
+  "warnings": [],
+  "graph": {
+    "nodes": [
+      {
+        "key": "CASH:TRY",
+        "kind": "leaf",
+        "label": "VIOP Nakit Teminatı 11.927.534,70 11.927.534,70 100,00 3,58",
+        "unresolved": false
+      },
+      {
+        "key": "FUND:BGP",
+        "kind": "fund",
+        "label": "BGP-AK PORTFÖY",
+        "unresolved": true
+      },
+      {
+        "key": "FUND:DLY",
+        "kind": "fund",
+        "label": "DLY-DENİZ",
+        "unresolved": true
+      },
+      {
+        "key": "FUND:ECA",
+        "kind": "fund",
+        "label": "ECA-GLOBAL MD",
+        "unresolved": true
+      },
+      {
+        "key": "FUND:EIB",
+        "kind": "fund",
+        "label": "EIB-ASTRA",
+        "unresolved": true
+      },
+      {
+        "key": "FUND:GPB",
+        "kind": "fund",
+        "label": "GPB-GARANTİ",
+        "unresolved": true
+      },
+      {
+        "key": "FUND:GPZ",
+        "kind": "fund",
+        "label": "GPZ-GARANTİ",
+        "unresolved": true
+      },
+      {
+        "key": "FUND:GTF",
+        "kind": "fund",
+        "label": "GTF-AZİMUT",
+        "unresolved": true
+      },
+      {
+        "key": "FUND:ICH",
+        "kind": "fund",
+        "label": "ICH-PARDUS",
+        "unresolved": true
+      },
+      {
+        "key": "FUND:ICN",
+        "kind": "fund",
+        "label": "ICN-İSTANBUL",
+        "unresolved": true
+      },
+      {
+        "key": "FUND:IOO",
+        "kind": "fund",
+        "label": "IOO - İŞ PORTFÖY",
+        "unresolved": true
+      },
+      {
+        "key": "FUND:IRB",
+        "kind": "fund",
+        "label": "IRB-İSTANBUL",
+        "unresolved": true
+      },
+      {
+        "key": "FUND:IRF",
+        "kind": "fund",
+        "label": "IRF",
+        "unresolved": false
+      },
+      {
+        "key": "FUND:NJR",
+        "kind": "fund",
+        "label": "NJR-NUROL",
+        "unresolved": true
+      },
+      {
+        "key": "FUND:PGD",
+        "kind": "fund",
+        "label": "PGD-ASTRA",
+        "unresolved": true
+      },
+      {
+        "key": "FUND:PPI",
+        "kind": "fund",
+        "label": "PPI-YAPI KREDİ",
+        "unresolved": true
+      },
+      {
+        "key": "FUND:PTO",
+        "kind": "fund",
+        "label": "PTO-PARDUS",
+        "unresolved": true
+      },
+      {
+        "key": "FUND:SUA",
+        "kind": "fund",
+        "label": "SUA-ÜNLÜ PORTFÖY",
+        "unresolved": true
+      },
+      {
+        "key": "FUND:TE4",
+        "kind": "fund",
+        "label": "TE4-TEB PORTFÖY",
+        "unresolved": true
+      },
+      {
+        "key": "FUND:TMV",
+        "kind": "fund",
+        "label": "TMV-TERA PORTFÖY",
+        "unresolved": true
+      },
+      {
+        "key": "FUND:TPF",
+        "kind": "fund",
+        "label": "TPF-TACİRLER",
+        "unresolved": true
+      },
+      {
+        "key": "FUND:ZBJ",
+        "kind": "fund",
+        "label": "ZBJ-ZİRAAT",
+        "unresolved": true
+      },
+      {
+        "key": "ISIN:TRENETG00027",
+        "kind": "leaf",
+        "label": "NETGL",
+        "unresolved": false
+      }
+    ],
+    "edges": [
+      {
+        "source": "FUND:IRF",
+        "target": "CASH:TRY",
+        "weight": 0.0573
+      },
+      {
+        "source": "FUND:IRF",
+        "target": "FUND:BGP",
+        "weight": 0.1059
+      },
+      {
+        "source": "FUND:IRF",
+        "target": "FUND:DLY",
+        "weight": 0.0835
+      },
+      {
+        "source": "FUND:IRF",
+        "target": "FUND:ECA",
+        "weight": 0.0063
+      },
+      {
+        "source": "FUND:IRF",
+        "target": "FUND:EIB",
+        "weight": 0.0127
+      },
+      {
+        "source": "FUND:IRF",
+        "target": "FUND:GPB",
+        "weight": 0.0158
+      },
+      {
+        "source": "FUND:IRF",
+        "target": "FUND:GPZ",
+        "weight": 0.0811
+      },
+      {
+        "source": "FUND:IRF",
+        "target": "FUND:GTF",
+        "weight": 0.0067
+      },
+      {
+        "source": "FUND:IRF",
+        "target": "FUND:ICH",
+        "weight": 0.0116
+      },
+      {
+        "source": "FUND:IRF",
+        "target": "FUND:ICN",
+        "weight": 0.0004
+      },
+      {
+        "source": "FUND:IRF",
+        "target": "FUND:IOO",
+        "weight": 0.1046
+      },
+      {
+        "source": "FUND:IRF",
+        "target": "FUND:IRB",
+        "weight": 0.0981
+      },
+      {
+        "source": "FUND:IRF",
+        "target": "FUND:NJR",
+        "weight": 0.0115
+      },
+      {
+        "source": "FUND:IRF",
+        "target": "FUND:PGD",
+        "weight": 0.0057
+      },
+      {
+        "source": "FUND:IRF",
+        "target": "FUND:PPI",
+        "weight": 0.0817
+      },
+      {
+        "source": "FUND:IRF",
+        "target": "FUND:PTO",
+        "weight": 0.0098
+      },
+      {
+        "source": "FUND:IRF",
+        "target": "FUND:SUA",
+        "weight": 0.0285
+      },
+      {
+        "source": "FUND:IRF",
+        "target": "FUND:TE4",
+        "weight": 0.0304
+      },
+      {
+        "source": "FUND:IRF",
+        "target": "FUND:TMV",
+        "weight": 0.0007
+      },
+      {
+        "source": "FUND:IRF",
+        "target": "FUND:TPF",
+        "weight": 0.0392
+      },
+      {
+        "source": "FUND:IRF",
+        "target": "FUND:ZBJ",
+        "weight": 0.0856
+      },
+      {
+        "source": "FUND:IRF",
+        "target": "ISIN:TRENETG00027",
+        "weight": 0.0026
+      }
+    ]
+  }
+}

@@ -1,0 +1,18 @@
+[
+  {
+    "id": "924506ed-e3d4-41d3-a6e4-a629001772ab",
+    "document_id": 2,
+    "model": "baseline",
+    "prompt_version": null,
+    "status": "needs_review",
+    "issues": [
+      {
+        "code": "weight_value_mismatch",
+        "message": "weight 0.0002, but value / portfolio value is 0.0079",
+        "row_no": 6
+      }
+    ],
+    "holding_count": 21,
+    "created_at": "2026-11-29T09:58:19.903406"
+  }
+]
