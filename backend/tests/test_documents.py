@@ -4,11 +4,14 @@ Fixtures (SQLite in memory, moto S3 mock): tests/conftest.py.
 """
 
 import hashlib
+from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.documents import KAP_WRAPPER_HEADER, KAP_WRAPPER_SIZE
 from storage import documents
 from storage.models import Document
 from tests.conftest import BUCKET
@@ -74,6 +77,54 @@ def test_different_pdfs_give_separate_records(client, session_factory, s3) -> No
 
 def test_non_pdf_is_rejected(client, session_factory, s3) -> None:
     response = upload(client, b"hello, not a pdf", "notes.pdf")
+
+    assert response.status_code == 415
+    assert count_documents(session_factory) == 0
+    assert stored_keys(s3) == []
+
+
+def kap_wrap(payload: bytes) -> bytes:
+    """A file as KAP serves it: a Java-serialized byte[] around the PDF (decision 0010)."""
+    return KAP_WRAPPER_HEADER + len(payload).to_bytes(4, "big") + payload
+
+
+def test_kap_wrapped_pdf_is_stored_as_uploaded(client, session_factory, s3) -> None:
+    wrapped = kap_wrap(make_pdf("gtm-2026-09"))
+
+    response = upload(client, wrapped, "GTM_308.pdf")
+
+    assert response.status_code == 201
+    body = response.json()
+    # The hash and the size are those of the uploaded file, as in data/corpus.csv.
+    sha256 = hashlib.sha256(wrapped).hexdigest()
+    assert body["sha256"] == sha256
+    assert body["size_bytes"] == len(wrapped)
+    assert s3.get_object(Bucket=BUCKET, Key=body["storage_key"])["Body"].read() == wrapped
+    assert count_documents(session_factory) == 1
+
+
+def test_kap_wrapper_header_matches_the_corpus() -> None:
+    # Every KAP file in data/raw/ starts with this header (checked on all 58 in October 2026).
+    raw = Path(__file__).resolve().parents[2] / "data" / "raw" / "GTM" / "GTM_2026-09.pdf"
+    if not raw.exists():
+        pytest.skip("data/raw/ is not in this checkout")
+    content = raw.read_bytes()
+
+    assert content.startswith(KAP_WRAPPER_HEADER)
+    assert content[KAP_WRAPPER_SIZE:].startswith(b"%PDF-")
+
+
+def test_kap_wrapper_without_pdf_is_rejected(client, session_factory, s3) -> None:
+    response = upload(client, kap_wrap(b"hello, not a pdf"), "notes.pdf")
+
+    assert response.status_code == 415
+    assert count_documents(session_factory) == 0
+    assert stored_keys(s3) == []
+
+
+def test_cut_off_kap_download_is_rejected(client, session_factory, s3) -> None:
+    # The length in the wrapper says more bytes than the file has.
+    response = upload(client, kap_wrap(make_pdf("gtm-2026-09"))[:-4], "GTM_308.pdf")
 
     assert response.status_code == 415
     assert count_documents(session_factory) == 0

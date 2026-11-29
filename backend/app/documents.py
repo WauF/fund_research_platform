@@ -16,6 +16,10 @@ from storage.objects import ObjectStore, get_object_store
 router = APIRouter(prefix="/documents", tags=["documents"])
 
 PDF_MAGIC = b"%PDF-"
+# KAP serves report files as a Java-serialized byte[] (decision 0010): this fixed class header,
+# the array length (4 bytes, big-endian), then the PDF itself. PDF readers skip it.
+KAP_WRAPPER_HEADER = bytes.fromhex("aced0005757200025b42acf317f8060854e00200007870")
+KAP_WRAPPER_SIZE = len(KAP_WRAPPER_HEADER) + 4
 CHUNK_SIZE = 1024 * 1024
 
 
@@ -66,10 +70,24 @@ def get_document(
     return DocumentOut.model_validate(document)
 
 
+def not_a_pdf() -> HTTPException:
+    return HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "File is not a PDF")
+
+
 def hash_pdf(stream: BinaryIO, max_bytes: int) -> tuple[str, int]:
-    """Validate that the stream is a PDF within the size limit; return (sha256 hex, size)."""
-    if stream.read(len(PDF_MAGIC)) != PDF_MAGIC:
-        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "File is not a PDF")
+    """Validate that the stream is a PDF within the size limit; return (sha256 hex, size).
+
+    A PDF in the KAP wrapper is accepted as it is: the hash and the size are those of the file
+    as uploaded, so they match data/corpus.csv (decision 0010).
+    """
+    head = stream.read(KAP_WRAPPER_SIZE + len(PDF_MAGIC))
+    wrapped_length: int | None = None
+    if not head.startswith(PDF_MAGIC):
+        if not (
+            head.startswith(KAP_WRAPPER_HEADER) and head[KAP_WRAPPER_SIZE:].startswith(PDF_MAGIC)
+        ):
+            raise not_a_pdf()
+        wrapped_length = int.from_bytes(head[len(KAP_WRAPPER_HEADER) : KAP_WRAPPER_SIZE], "big")
     stream.seek(0)
     digest = hashlib.sha256()
     size = 0
@@ -80,6 +98,9 @@ def hash_pdf(stream: BinaryIO, max_bytes: int) -> tuple[str, int]:
                 status.HTTP_413_CONTENT_TOO_LARGE, f"PDF is larger than {max_bytes} bytes"
             )
         digest.update(chunk)
+    # The wrapper gives the PDF's length: a cut-off download does not match it.
+    if wrapped_length is not None and wrapped_length != size - KAP_WRAPPER_SIZE:
+        raise not_a_pdf()
     stream.seek(0)
     return digest.hexdigest(), size
 
@@ -96,7 +117,10 @@ def upload_document(
     store: Annotated[ObjectStore, Depends(get_object_store)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> DocumentOut:
-    """Upload a PDF. 201 if new; 200 with the existing record if the same content was seen."""
+    """Upload a PDF, plain or in the KAP wrapper (decision 0010).
+
+    201 if new; 200 with the existing record if the same content was seen.
+    """
     sha256, size = hash_pdf(file.file, settings.max_upload_mb * 1024 * 1024)
 
     if existing := documents.get_by_sha256(session, sha256):
