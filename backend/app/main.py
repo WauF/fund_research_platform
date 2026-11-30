@@ -3,6 +3,7 @@
 from fastapi import FastAPI
 
 from app import corrections, documents, extractions
+from app.config import get_settings
 
 app = FastAPI(title="Fund Research & Exposure Platform")
 app.include_router(documents.router)
@@ -12,5 +13,8 @@ app.include_router(corrections.router)
 
 @app.get("/health")
 def health() -> dict[str, str]:
-    """Liveness probe for Docker, CI smoke tests and the deploy check."""
-    return {"status": "ok"}
+    """Liveness probe for Docker, CI smoke tests and the deploy check.
+
+    version is the image's build version, so the deploy check can tell which release is running.
+    """
+    return {"status": "ok", "version": get_settings().build_version}
