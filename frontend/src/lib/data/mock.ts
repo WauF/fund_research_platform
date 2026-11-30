@@ -25,6 +25,7 @@ import {
   type HoldingsQuery,
   type PdfFile,
   type Result,
+  type ReviewInput,
   type RunOut,
   type UploadResult,
 } from "./types";
@@ -153,6 +154,8 @@ export async function readPdf(document: DocumentOut, mockPdfDir: string): Promis
 }
 
 // --- Corrections: in memory on the server (REQ-11). They disappear when the server restarts. ---
+// The mock keeps corrections and resolutions but does not compute the effective status: runs and
+// rows keep the status of the copied responses.
 
 type CorrectionStore = { nextId: number; byRun: Map<string, Correction[]> };
 
@@ -177,18 +180,34 @@ export async function saveCorrection(
   input: CorrectionInput,
   oldValue: string | null,
 ): Promise<Result<Correction>> {
-  const correction: Correction = {
-    id: store.nextId++,
-    row_no: rowNo,
-    field: input.field,
-    old_value: oldValue,
-    new_value: input.value,
-    note: input.note,
-    created_at: new Date().toISOString(),
-  };
+  return ok(
+    add(documentId, runId, {
+      row_no: rowNo,
+      field: input.field,
+      old_value: oldValue,
+      new_value: input.value,
+      note: input.note,
+      created_by: input.created_by,
+    }),
+  );
+}
+
+/** The caller (index.ts) checks that the row or the report has an issue to resolve. */
+export async function saveResolution(
+  documentId: number,
+  runId: string,
+  rowNo: number | null,
+  input: ReviewInput,
+): Promise<Result<Correction>> {
+  const decision = { row_no: rowNo, field: null, old_value: null, new_value: null, ...input };
+  return ok(add(documentId, runId, decision));
+}
+
+function add(documentId: number, runId: string, decision: Omit<Correction, "id" | "created_at">): Correction {
+  const correction: Correction = { id: store.nextId++, ...decision, created_at: new Date().toISOString() };
   const key = storeKey(documentId, runId);
   store.byRun.set(key, [...(store.byRun.get(key) ?? []), correction]);
-  return ok(correction);
+  return correction;
 }
 
 export async function getExposure(

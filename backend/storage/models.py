@@ -164,7 +164,7 @@ class ReportSummaryRow(_ReportScopedColumns, Base):
 
 
 class CorrectionField(StrEnum):
-    """Holding fields a reviewer may correct (frontend: provisional.ts, CORRECTION_FIELDS)."""
+    """Holding fields a reviewer may correct (frontend: lib/labels.ts, CORRECTION_FIELDS)."""
 
     VALUE = "value"
     WEIGHT = "weight"

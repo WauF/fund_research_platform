@@ -4,11 +4,14 @@
 // converted shows a Turkish error under the field and no call goes to the server.
 import { useState, useTransition, type FormEvent } from "react";
 
-import { saveCorrectionAction } from "@/app/documents/[id]/actions";
-import { CORRECTION_FIELDS, type CorrectionField } from "@/lib/api/provisional";
+import { saveCorrectionAction, type FieldErrors } from "@/app/documents/[id]/actions";
+import type { CorrectionField } from "@/lib/data/types";
+import { CORRECTION_FIELDS } from "@/lib/labels";
 import { validateCorrectionValue } from "@/lib/corrections";
 import type { Holding } from "@/lib/data/types";
 import { ASSET_TYPES, ASSET_TYPE_LABELS, CORRECTION_FIELD_LABELS } from "@/lib/labels";
+
+import { ReviewerNameField, useReviewerName } from "./ReviewerName";
 
 const HINTS: Record<CorrectionField, string> = {
   weight: "Yüzde, Türkçe biçimde: 10,59",
@@ -30,13 +33,12 @@ function currentText(row: Holding, field: CorrectionField): string {
   return value;
 }
 
-type Errors = { value?: string; note?: string };
-
 export function CorrectionForm({ documentId, runId, row }: { documentId: number; runId: string; row: Holding }) {
   const [field, setField] = useState<CorrectionField>("weight");
   const [value, setValue] = useState("");
   const [note, setNote] = useState("");
-  const [errors, setErrors] = useState<Errors>({});
+  const [createdBy] = useReviewerName();
+  const [errors, setErrors] = useState<FieldErrors>({});
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -44,15 +46,24 @@ export function CorrectionForm({ documentId, runId, row }: { documentId: number;
     event.preventDefault();
     setResult(null);
     const parsed = validateCorrectionValue(field, value);
-    const nextErrors: Errors = {
+    const nextErrors: FieldErrors = {
       value: parsed.ok ? undefined : parsed.error,
       note: note.trim().length < 3 ? "Not en az 3 karakter olmalı." : undefined,
+      createdBy: createdBy.trim().length < 2 ? "Adınızı yazın (2–64 karakter)." : undefined,
     };
     setErrors(nextErrors);
-    if (nextErrors.value || nextErrors.note) return;
+    if (nextErrors.value || nextErrors.note || nextErrors.createdBy) return;
 
     startTransition(async () => {
-      const response = await saveCorrectionAction({ documentId, runId, rowNo: row.row_no, field, value, note });
+      const response = await saveCorrectionAction({
+        documentId,
+        runId,
+        rowNo: row.row_no,
+        field,
+        value,
+        note,
+        createdBy,
+      });
       if (response.ok) {
         setValue("");
         setNote("");
@@ -149,6 +160,7 @@ export function CorrectionForm({ documentId, runId, row }: { documentId: number;
         />
         {errors.note && <p className="mt-1 text-xs text-red-700">{errors.note}</p>}
       </div>
+      <ReviewerNameField id="correction-created-by" error={errors.createdBy} className={input} invalidClassName={invalid} />
       <div className="flex items-center gap-3">
         <button
           type="submit"

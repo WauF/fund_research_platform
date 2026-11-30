@@ -3,12 +3,13 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { CorrectedValue } from "@/components/review/CorrectedValue";
+import { ResolveForm } from "@/components/review/ResolveForm";
 import { RowPanel } from "@/components/review/RowPanel";
 import { RunSelector } from "@/components/review/RunSelector";
 import { SummaryCard } from "@/components/review/SummaryCard";
 import { DataError, Notice } from "@/components/Notice";
 import { StatusBadge } from "@/components/StatusBadge";
-import type { CorrectionField } from "@/lib/api/provisional";
+import type { CorrectionField } from "@/lib/data/types";
 import { latestCorrections } from "@/lib/corrections";
 import {
   getDocument,
@@ -21,7 +22,7 @@ import {
   type IssueOut,
   type RecordStatus,
 } from "@/lib/data";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
 import { REPORT_KIND_LABELS, WEIGHT_BASIS_LABELS } from "@/lib/labels";
 import { firstParam, query } from "@/lib/url";
 
@@ -96,7 +97,8 @@ async function Review({ params, searchParams }: Props) {
 
   const runId = runParam ?? runs[0].id;
   const [holdingsResult, correctionsResult, mocked] = await Promise.all([
-    getHoldings(documentId, { runId, status }),
+    // The records after review: corrected values, reviewed rows ok; the status filter uses that.
+    getHoldings(documentId, { runId, status, effective: true }),
     listCorrections(documentId, runId),
     mockedFeatures(),
   ]);
@@ -127,6 +129,8 @@ async function Review({ params, searchParams }: Props) {
     issuesByRow.set(issue.row_no, [...(issuesByRow.get(issue.row_no) ?? []), issue]);
   }
   const reportIssues = run.issues.filter((issue) => issue.row_no === null || issue.row_no === undefined);
+  const reportResolution = corrections.find((item) => item.row_no === null);
+  const mockCorrections = mocked.includes("corrections");
 
   // The fund code and the period come from the summary, or from the first holding.
   const source = summary ?? holdings[0];
@@ -137,7 +141,7 @@ async function Review({ params, searchParams }: Props) {
   if (selectedRow !== undefined) {
     panelRow = holdings.find((item) => item.row_no === selectedRow);
     if (!panelRow && status) {
-      const all = await getHoldings(documentId, { runId: run.id });
+      const all = await getHoldings(documentId, { runId: run.id, effective: true });
       if (all.ok) panelRow = all.data.holdings.find((item) => item.row_no === selectedRow);
     }
   }
@@ -184,6 +188,18 @@ async function Review({ params, searchParams }: Props) {
               </li>
             ))}
           </ul>
+          {reportResolution ? (
+            <p className="mt-2 text-sm">
+              <StatusBadge status="ok" label="incelendi" /> {reportResolution.note} · {reportResolution.created_by} ·{" "}
+              {formatDateTime(reportResolution.created_at)}
+            </p>
+          ) : (
+            correctionsResult.ok && (
+              <div className="mt-3 max-w-xl">
+                <ResolveForm documentId={documentId} runId={run.id} rowNo={null} />
+              </div>
+            )
+          )}
         </Notice>
       )}
 
@@ -196,7 +212,12 @@ async function Review({ params, searchParams }: Props) {
           İnceleme bekleyen
         </FilterLink>
         <span className="ml-auto flex items-center gap-2">
-          Çıkarım durumu: <StatusBadge status={run.status} />
+          Çıkarım durumu: <StatusBadge status={run.effective_status} />
+          {run.effective_status !== run.status && (
+            <span className="text-xs text-zinc-500" title="Doğrulamanın verdiği durum ve inceleme sonrası durum">
+              (doğrulama: {run.status}, inceleme sonrası: {run.effective_status})
+            </span>
+          )}
         </span>
       </div>
 
@@ -218,7 +239,7 @@ async function Review({ params, searchParams }: Props) {
             row={panelRow}
             issues={issuesByRow.get(selectedRow) ?? []}
             corrections={corrections.filter((item) => item.row_no === selectedRow)}
-            correctionsMock={mocked.includes("corrections")}
+            correctionsMock={mockCorrections}
             closeHref={href(documentId, { ...view, row: undefined })}
           />
         )}

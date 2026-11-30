@@ -25,7 +25,8 @@ export function RunSelector({ runs, selected, baseHref }: { runs: RunOut[]; sele
     >
       {runs.map((run, index) => (
         <option key={run.id} value={run.id}>
-          {run.status} · {run.model} · {formatDateTime(run.created_at)}
+          {run.effective_status}
+          {run.effective_status !== run.status ? " (incelendi)" : ""} · {run.model} · {formatDateTime(run.created_at)}
           {index === 0 ? " (en son)" : ""}
         </option>
       ))}

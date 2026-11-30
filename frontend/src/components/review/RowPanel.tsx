@@ -1,18 +1,20 @@
-// Row panel (SPEC-0004, REQ-28): all fields, the issues, the quote, the PDF page and the
-// correction form. It opens with ?row=<row_no>.
+// Row panel (SPEC-0004, REQ-28): all fields, the issues, the quote, the PDF page, the reviewers'
+// decisions and the correction and resolve forms. It opens with ?row=<row_no>. The row is the
+// record after review (effective): corrected fields carry their new values, a reviewed row is ok.
 import Link from "next/link";
 
 import { Notice } from "@/components/Notice";
 import { StatusBadge } from "@/components/StatusBadge";
-import type { CorrectionField } from "@/lib/api/provisional";
+import type { CorrectionField } from "@/lib/data/types";
 import type { Correction, Holding, IssueOut } from "@/lib/data/types";
-import { formatFieldValue, latestCorrections } from "@/lib/corrections";
+import { formatFieldValue, isReviewed, latestCorrections } from "@/lib/corrections";
 import { CORRECTION_FIELD_LABELS, REPORT_KIND_LABELS, WEIGHT_BASIS_LABELS } from "@/lib/labels";
 import { formatDate, formatDateTime } from "@/lib/format";
 
 import { CorrectedValue } from "./CorrectedValue";
 import { CorrectionForm } from "./CorrectionForm";
 import { PdfViewer } from "./PdfViewer";
+import { ResolveForm } from "./ResolveForm";
 
 export function RowPanel({
   documentId,
@@ -56,6 +58,8 @@ export function RowPanel({
   }
 
   const latest = latestCorrections(corrections).get(rowNo) ?? {};
+  // The backend refuses a resolution for a row with no issue and no flag; one decision is enough.
+  const canResolve = !isReviewed(corrections, rowNo) && (issues.length > 0 || row.status === "needs_review");
   const corrected = (field: CorrectionField) => (
     <CorrectedValue field={field} value={row[field] ?? null} correction={latest[field]} align="start" />
   );
@@ -110,18 +114,25 @@ export function RowPanel({
 
         {corrections.length > 0 && (
           <div>
-            <h3 className="text-sm font-semibold">Düzeltmeler</h3>
+            <h3 className="text-sm font-semibold">İnceleme kararları</h3>
             <ul className="mt-2 divide-y divide-zinc-100 rounded-md border border-zinc-200 text-sm">
               {[...corrections].reverse().map((item) => (
                 <li key={item.id} className="px-3 py-2">
-                  <p>
-                    <span className="font-medium">{CORRECTION_FIELD_LABELS[item.field] ?? item.field}</span>:{" "}
-                    <s className="text-zinc-400">{formatFieldValue(item.field, item.old_value)}</s> →{" "}
-                    <span className="font-semibold text-sky-800">{formatFieldValue(item.field, item.new_value)}</span>{" "}
-                    <StatusBadge status="corrected" label="düzeltildi" />
-                  </p>
+                  {item.field === null ? (
+                    <p>
+                      <span className="font-medium">Sorun incelendi</span>, değer değişmedi{" "}
+                      <StatusBadge status="ok" label="çözüldü" />
+                    </p>
+                  ) : (
+                    <p>
+                      <span className="font-medium">{CORRECTION_FIELD_LABELS[item.field] ?? item.field}</span>:{" "}
+                      <s className="text-zinc-400">{formatFieldValue(item.field, item.old_value)}</s> →{" "}
+                      <span className="font-semibold text-sky-800">{formatFieldValue(item.field, item.new_value)}</span>{" "}
+                      <StatusBadge status="corrected" label="düzeltildi" />
+                    </p>
+                  )}
                   <p className="text-xs text-zinc-600">
-                    {item.note} · {formatDateTime(item.created_at)}
+                    {item.note} · {item.created_by} · {formatDateTime(item.created_at)}
                   </p>
                 </li>
               ))}
@@ -130,6 +141,7 @@ export function RowPanel({
         )}
 
         <CorrectionForm documentId={documentId} runId={runId} row={row} />
+        {canResolve && <ResolveForm documentId={documentId} runId={runId} rowNo={rowNo} />}
         {correctionsMock && (
           <p className="text-xs text-fuchsia-800">Düzeltmeler şu an mock: sunucu yeniden başlayınca silinir.</p>
         )}

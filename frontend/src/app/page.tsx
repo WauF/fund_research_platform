@@ -94,7 +94,14 @@ function DocumentRow({ document, runs }: { document: DocumentOut; runs: Result<R
     const latest = runs.data[0];
     runCells = (
       <>
-        <td className={cell}>{link(<StatusBadge status={latest.status} />)}</td>
+        <td className={cell}>
+          {link(
+            <StatusBadge
+              status={latest.effective_status}
+              label={latest.effective_status !== latest.status ? `${latest.effective_status} (incelendi)` : undefined}
+            />,
+          )}
+        </td>
         <td className={`${cell} font-mono text-xs`}>{link(latest.model)}</td>
         <td className={`${cell} text-right tabular-nums`}>{link(latest.holding_count)}</td>
         <td className={`${cell} text-right tabular-nums`}>
