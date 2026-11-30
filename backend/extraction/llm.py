@@ -28,7 +28,7 @@ from extraction.numbers import NumberFormat, parse_number, parse_percent
 from extraction.validation import Issue, ValidationResult, validate_report
 from schemas.holding import AssetType, Holding, ReportSummary, Status, WeightBasis
 
-PROMPT_VERSION = "2026-10-31.1"
+PROMPT_VERSION = "2026-11-30.1"  # rule 3: value in TL, currency of the instrument (decision 0010)
 
 
 class LLMRow(BaseModel):
@@ -77,9 +77,12 @@ portfolio table as JSON. Rules:
 2. Return one row per line of the portfolio value table (III. FON PORTFÖY DEĞERİ TABLOSU).
    Keep repeated lots of the same security as separate rows. Skip group totals (GRUP TOPLAMI).
 3. Copy numbers exactly as printed, as text. Never convert, round or compute.
-   value_text is the row's total value (TOPLAM DEĞER). weight_text is its weight; set
-   weight_basis to "portfolio" for the FPD column, "total" for the FTD column, "unknown" if the
-   report prints a single ratio without saying which.
+   value_text is the row's total value (TOPLAM DEĞER) in Turkish lira, as printed, also for
+   foreign-currency instruments. Never use the nominal or quantity column (NOMİNAL DEĞER, ADET)
+   as value_text: it is in the instrument's own currency. currency is that instrument currency
+   (e.g. "USD" for a USD collateral or a US equity), not the currency of value_text.
+   weight_text is its weight; set weight_basis to "portfolio" for the FPD column, "total" for
+   the FTD column, "unknown" if the report prints a single ratio without saying which.
 4. quote is the row's first printed line copied character for character, and page is the page
    it is on (the number in the marker).
 5. held_fund_code is the KAP fund code (usually 3 letters, e.g. "BGP" in "BGP-AK PORTFÖY") for

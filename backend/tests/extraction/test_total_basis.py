@@ -16,6 +16,7 @@ from exposure.lookthrough import look_through
 from extraction.baseline import parse_report
 from extraction.baseline import to_total_basis as baseline_total
 from extraction.ingest import ingest_llm
+from extraction.llm import PROMPT_VERSION
 from extraction.weights import infer_basis, to_total_basis
 from schemas.holding import AssetType, Holding, Status, WeightBasis
 from scripts.llm_manual import replay
@@ -60,7 +61,7 @@ def test_llm_run_saved_on_total_basis(session, document):
     run = save(session, document, recording())
 
     assert run.status is Status.OK, run.issues
-    assert (run.model, run.prompt_version) == ("manual/claude-opus-5-5", "2026-10-31.1")
+    assert (run.model, run.prompt_version) == ("manual/claude-opus-5-5", PROMPT_VERSION)
     assert json.loads(run.raw_output)["number_format"] == "tr"
     rows = list_holdings(session, run.id)
     assert len(rows) == 23
