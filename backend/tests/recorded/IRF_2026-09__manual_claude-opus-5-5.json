@@ -9,7 +9,9 @@
  "prompt_version": "2026-11-30.1",
  "produced_by": "Manual run: Claude Opus 5.5 (claude-opus-5-5) in a Claude Code session acting as the extraction model until the LLM provider is decided. It was given SYSTEM_PROMPT and render_pages(pages) verbatim and wrote the JSON reply by hand; no API call, so no temperature setting, structured-output enforcement or token cost. Not blind: the same session had seen the baseline output and the IRF reference values, so this run demonstrates the pipeline and is not an accuracy measurement.",
  "text_source": "pdfplumber",
- "recorded_at": "2026-11-30T13:30:13+00:00",
+ "recorded_at": "2026-11-24T15:23:34+00:00",
+ "answered_prompt_version": "2026-10-31.1",
+ "rerecorded_at": "2026-11-30T13:30:13+00:00",
  "request_sha256": {
   "system": "c4595d9db6db155adbb6bf690824e1e60621820e9e7e43290ab76ff2bdf35075",
   "user": "43fc1ae102e75b92fc5457e9374affc4d71ea3b316b136ef87cb6dcdd68951e5",

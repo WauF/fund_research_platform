@@ -9,7 +9,9 @@
  "prompt_version": "2026-11-30.1",
  "produced_by": "Manual run: a Claude session answered the request, not an API call and not blind to our pipeline. Sections, asset types and names were read from the page text; value and weight were taken from each fixed-layout line with a small helper (the 2-decimal amount and the percentage after it). Deposit names keep the bank code the report prints; no bank names were added.",
  "text_source": "pdfplumber",
- "recorded_at": "2026-11-30T13:30:27+00:00",
+ "recorded_at": "2026-11-29T18:07:25+00:00",
+ "answered_prompt_version": "2026-10-31.1",
+ "rerecorded_at": "2026-11-30T13:30:27+00:00",
  "request_sha256": {
   "system": "c4595d9db6db155adbb6bf690824e1e60621820e9e7e43290ab76ff2bdf35075",
   "user": "7423d0c3aa06ccbea7c04afcc8d196b74b731deae2eab2ea5bed151f4209417c",

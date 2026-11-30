@@ -9,7 +9,9 @@
  "prompt_version": "2026-11-30.1",
  "produced_by": "Manual run: a Claude session answered the request, not an API call and not blind to our pipeline. Ünlü template (as SUA): one row per printed table line, value and weight are the line's printed amount and %, sections, types, names and codes read from the page text with a small helper. Currency set only where printed (US EQUITY, UPD - USD); 'Vadeli Mevduat Döviz' prints no currency code, so it keeps the default.",
  "text_source": "pdfplumber",
- "recorded_at": "2026-11-30T13:30:23+00:00",
+ "recorded_at": "2026-11-29T20:59:48+00:00",
+ "answered_prompt_version": "2026-10-31.1",
+ "rerecorded_at": "2026-11-30T13:30:23+00:00",
  "request_sha256": {
   "system": "c4595d9db6db155adbb6bf690824e1e60621820e9e7e43290ab76ff2bdf35075",
   "user": "906f96822add7ec66d358414e4f22e2470126229d83e4350018d8a2a53ef7520",

@@ -270,3 +270,13 @@ taranmış) açıkça "desteklenmiyor" olarak reddediliyor. LLM çıkarımı bu 
     aynı cevaplarla yeniden kaydedildi; held-out GPB, PGD, PPI bu sürümle, hiçbir gold etiketi yokken
     ve şablona özel kod yazılmadan cevaplandı. Etiketleri Yusuf ve Ahmet PDF'ten, çıkarım çıktısını
     görmeden yazar.
+    *(1.12, Ahmet ve Yusuf'un #40 incelemesi:)* yeniden kayıt artık cevabın tarihini ve cevaplandığı
+    prompt'u koruyor (`recorded_at`, `answered_prompt_version`; yeni olan `rerecorded_at`). 7 eski kaydın
+    özgün tarihi git geçmişinden geri yazıldı; held-out kayıtlarda `answered_prompt_version` =
+    `2026-11-30.1`, yani dondurulmuş prompt, dosyadan doğrulanabiliyor.
+22. **OCR hatası ISIN kontrol hanesinden geçebilir (1.12, NJR).** OCR `T`'yi `1` okuyor:
+    `TRD190728T16` → `TRD190728116` kontrol hanesinde yakalandı, ama `TRT131032T13` → `TRT131032113`
+    tesadüfen geçerli bir kontrol hanesi veriyor ve doğrulamadan geçti. Kontrol hanesi OCR'ın harf/rakam
+    karışıklığını her zaman yakalamaz (`test_check_digit_does_not_catch_ocr_o_zero_swap` O/0 için aynısını
+    gösteriyor). OCR'lı raporlarda ISIN'ler PDF görüntüsüyle karşılaştırılır; düzeltme inceleme ekranından,
+    notla yapılır.
