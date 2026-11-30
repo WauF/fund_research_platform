@@ -14,6 +14,7 @@ import {
   type HoldingsQuery,
   type PdfFile,
   type Result,
+  type ReviewInput,
   type RunOut,
   type UploadResult,
 } from "./types";
@@ -114,6 +115,7 @@ export function getHoldings(documentId: number, query: HoldingsQuery): Promise<R
   if (query.runId) params.set("run_id", query.runId);
   if (query.onlyOk) params.set("only_ok", "true");
   if (query.status) params.set("status", query.status);
+  if (query.effective) params.set("effective", "true");
   const search = params.size > 0 ? `?${params}` : "";
   return json(`/documents/${documentId}/holdings${search}`);
 }
@@ -138,6 +140,21 @@ export function saveCorrection(
   input: CorrectionInput,
 ): Promise<Result<Correction>> {
   return json(`/documents/${documentId}/runs/${encodeURIComponent(runId)}/holdings/${rowNo}/corrections`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+}
+
+/** Mark a row's issues (rowNo null: the report's) as reviewed, changing no value. */
+export function saveResolution(
+  documentId: number,
+  runId: string,
+  rowNo: number | null,
+  input: ReviewInput,
+): Promise<Result<Correction>> {
+  const run = `/documents/${documentId}/runs/${encodeURIComponent(runId)}`;
+  return json(rowNo === null ? `${run}/resolutions` : `${run}/holdings/${rowNo}/resolutions`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(input),

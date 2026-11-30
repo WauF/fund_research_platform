@@ -1,6 +1,5 @@
 // Turkish labels of the enum values of the data contract (docs/veri-sozlesmesi.md §3.4).
-import type { CorrectionField } from "@/lib/api/provisional";
-import type { AssetType } from "@/lib/data/types";
+import type { AssetType, CorrectionField } from "@/lib/data/types";
 
 export const ASSET_TYPES: readonly AssetType[] = [
   "equity",
@@ -41,6 +40,14 @@ export const REPORT_KIND_LABELS: Record<string, string> = {
   monthly: "Aylık",
   weekly: "Haftalık",
 };
+
+export const CORRECTION_FIELDS: readonly CorrectionField[] = [
+  "value",
+  "weight",
+  "isin",
+  "held_fund_code",
+  "asset_type",
+];
 
 export const CORRECTION_FIELD_LABELS: Record<CorrectionField, string> = {
   value: "Değer (TL)",

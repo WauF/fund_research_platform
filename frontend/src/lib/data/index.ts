@@ -5,6 +5,7 @@ import * as api from "./api";
 import { getConfig, usesMock, type Feature } from "./config";
 import * as mock from "./mock";
 import {
+  failure,
   notFound,
   type Correction,
   type CorrectionInput,
@@ -16,6 +17,7 @@ import {
   type HoldingsQuery,
   type PdfFile,
   type Result,
+  type ReviewInput,
   type RunOut,
   type UploadResult,
 } from "./types";
@@ -79,7 +81,7 @@ export async function getPdf(documentId: number): Promise<Result<PdfFile>> {
   return mock.readPdf(document.data, (await getConfig()).mockPdfDir);
 }
 
-// --- corrections (provisional, REQ-11) ---
+// --- corrections and resolutions (REQ-11, #33) ---
 
 export async function listCorrections(documentId: number, runId: string): Promise<Result<Correction[]>> {
   return (await source("corrections")).listCorrections(documentId, runId);
@@ -87,6 +89,33 @@ export async function listCorrections(documentId: number, runId: string): Promis
 
 function fieldValue(row: Holding, field: CorrectionInput["field"]): string | null {
   return row[field] ?? null;
+}
+
+/** Mark a row's issues as reviewed, or with rowNo null the report's, without changing a value. */
+export async function saveResolution(
+  documentId: number,
+  runId: string,
+  rowNo: number | null,
+  input: ReviewInput,
+): Promise<Result<Correction>> {
+  if (!(await usesMock("corrections"))) return api.saveResolution(documentId, runId, rowNo, input);
+
+  // The mock refuses what the backend refuses: a row that doesn't exist, nothing to resolve.
+  const holdings = await getHoldings(documentId, { runId });
+  if (!holdings.ok) return holdings;
+  const { run } = holdings.data;
+  if (rowNo === null) {
+    if (!run.issues.some((issue) => issue.row_no === null || issue.row_no === undefined)) {
+      return failure("İstek reddedildi (HTTP 409): the report has no report-level issue to resolve");
+    }
+  } else {
+    const row = holdings.data.holdings.find((item) => item.row_no === rowNo);
+    if (!row) return notFound(`row ${rowNo} not found in run ${runId}`);
+    if (!run.issues.some((issue) => issue.row_no === rowNo) && row.status !== "needs_review") {
+      return failure(`İstek reddedildi (HTTP 409): row ${rowNo} has no issue to resolve`);
+    }
+  }
+  return mock.saveResolution(documentId, runId, rowNo, input);
 }
 
 export async function saveCorrection(
@@ -110,7 +139,7 @@ export async function saveCorrection(
   return mock.saveCorrection(documentId, runId, rowNo, input, oldValue);
 }
 
-// --- exposure (provisional, REQ-12) ---
+// --- exposure (REQ-12) ---
 
 export async function getExposure(
   fundCode: string,

@@ -1,7 +1,7 @@
 // A field value with its latest correction: the new value, the old value struck through and
 // the badge "düzeltildi" (SPEC-0004, REQ-27).
 import { StatusBadge } from "@/components/StatusBadge";
-import type { Correction, CorrectionField } from "@/lib/api/provisional";
+import type { Correction, CorrectionField } from "@/lib/data/types";
 import { formatFieldValue } from "@/lib/corrections";
 
 export function CorrectedValue({

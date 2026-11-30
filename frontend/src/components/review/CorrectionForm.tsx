@@ -4,11 +4,15 @@
 // converted shows a Turkish error under the field and no call goes to the server.
 import { useState, useTransition, type FormEvent } from "react";
 
-import { saveCorrectionAction } from "@/app/documents/[id]/actions";
-import { CORRECTION_FIELDS, type CorrectionField } from "@/lib/api/provisional";
-import { validateCorrectionValue } from "@/lib/corrections";
-import type { Holding } from "@/lib/data/types";
+import { saveCorrectionAction, type FieldErrors } from "@/app/documents/[id]/actions";
+import type { CorrectionField } from "@/lib/data/types";
+import { CORRECTION_FIELDS } from "@/lib/labels";
+import { fpdSlip, validateCorrectionValue, weightBasisText } from "@/lib/corrections";
+import type { Holding, ReportSummary } from "@/lib/data/types";
+import { formatPercent } from "@/lib/format";
 import { ASSET_TYPES, ASSET_TYPE_LABELS, CORRECTION_FIELD_LABELS } from "@/lib/labels";
+
+import { ReviewerNameField, useReviewerName } from "./ReviewerName";
 
 const HINTS: Record<CorrectionField, string> = {
   weight: "Yüzde, Türkçe biçimde: 10,59",
@@ -30,13 +34,25 @@ function currentText(row: Holding, field: CorrectionField): string {
   return value;
 }
 
-type Errors = { value?: string; note?: string };
-
-export function CorrectionForm({ documentId, runId, row }: { documentId: number; runId: string; row: Holding }) {
+export function CorrectionForm({
+  documentId,
+  runId,
+  row,
+  summary,
+}: {
+  documentId: number;
+  runId: string;
+  row: Holding;
+  summary: ReportSummary | null;
+}) {
   const [field, setField] = useState<CorrectionField>("weight");
   const [value, setValue] = useState("");
   const [note, setNote] = useState("");
-  const [errors, setErrors] = useState<Errors>({});
+  const [createdBy] = useReviewerName();
+  const [errors, setErrors] = useState<FieldErrors>({});
+  // A weight that looks like the FPD one is saved only after a second click (see fpdSlip).
+  const [fpdConfirmed, setFpdConfirmed] = useState(false);
+  const basis = weightBasisText(row.weight_basis);
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -44,17 +60,37 @@ export function CorrectionForm({ documentId, runId, row }: { documentId: number;
     event.preventDefault();
     setResult(null);
     const parsed = validateCorrectionValue(field, value);
-    const nextErrors: Errors = {
+    const nextErrors: FieldErrors = {
       value: parsed.ok ? undefined : parsed.error,
       note: note.trim().length < 3 ? "Not en az 3 karakter olmalı." : undefined,
+      createdBy: createdBy.trim().length < 2 ? "Adınızı yazın (2–64 karakter)." : undefined,
     };
+    if (field === "weight" && parsed.ok && row.weight_basis === "total" && !fpdConfirmed) {
+      const slip = fpdSlip(parsed.value, row.value, summary?.portfolio_value, summary?.total_value);
+      if (slip) {
+        nextErrors.value =
+          `${formatPercent(String(slip.fpd))} portföy değerine göre (FPD) ağırlık. Bu satırın ağırlığı fonun ` +
+          `toplam değerine göre (FTD): değer / FTD = ${formatPercent(String(slip.ftd))}. ` +
+          "Yine de kaydetmek için tekrar basın.";
+        setFpdConfirmed(true);
+      }
+    }
     setErrors(nextErrors);
-    if (nextErrors.value || nextErrors.note) return;
+    if (nextErrors.value || nextErrors.note || nextErrors.createdBy) return;
 
     startTransition(async () => {
-      const response = await saveCorrectionAction({ documentId, runId, rowNo: row.row_no, field, value, note });
+      const response = await saveCorrectionAction({
+        documentId,
+        runId,
+        rowNo: row.row_no,
+        field,
+        value,
+        note,
+        createdBy,
+      });
       if (response.ok) {
         setValue("");
+        setFpdConfirmed(false);
         setNote("");
         setErrors({});
       } else if (response.fieldErrors) {
@@ -80,6 +116,7 @@ export function CorrectionForm({ documentId, runId, row }: { documentId: number;
           onChange={(event) => {
             const next = event.target.value as CorrectionField;
             setField(next);
+            setFpdConfirmed(false);
             setValue(next === "asset_type" ? row.asset_type : "");
             setErrors({});
           }}
@@ -87,7 +124,7 @@ export function CorrectionForm({ documentId, runId, row }: { documentId: number;
         >
           {CORRECTION_FIELDS.map((item) => (
             <option key={item} value={item}>
-              {CORRECTION_FIELD_LABELS[item]}
+              {item === "weight" ? `Ağırlık (%, ${basis})` : CORRECTION_FIELD_LABELS[item]}
             </option>
           ))}
         </select>
@@ -114,7 +151,10 @@ export function CorrectionForm({ documentId, runId, row }: { documentId: number;
           <input
             id="correction-value"
             value={value}
-            onChange={(event) => setValue(event.target.value)}
+            onChange={(event) => {
+              setValue(event.target.value);
+              setFpdConfirmed(false);
+            }}
             placeholder={currentText(row, field) || HINTS[field]}
             inputMode={field === "weight" || field === "value" ? "decimal" : "text"}
             className={`${input} ${errors.value ? invalid : ""}`}
@@ -129,7 +169,9 @@ export function CorrectionForm({ documentId, runId, row }: { documentId: number;
         ) : (
           HINTS[field] && (
             <p id="correction-value-help" className="mt-1 text-xs text-zinc-500">
-              {HINTS[field]}
+              {field === "weight"
+                ? `${HINTS.weight}. ${basis[0].toUpperCase()}${basis.slice(1)}; şu an saklanan: ${currentText(row, "weight") || "—"} %.`
+                : HINTS[field]}
             </p>
           )
         )}
@@ -149,6 +191,7 @@ export function CorrectionForm({ documentId, runId, row }: { documentId: number;
         />
         {errors.note && <p className="mt-1 text-xs text-red-700">{errors.note}</p>}
       </div>
+      <ReviewerNameField id="correction-created-by" error={errors.createdBy} className={input} invalidClassName={invalid} />
       <div className="flex items-center gap-3">
         <button
           type="submit"

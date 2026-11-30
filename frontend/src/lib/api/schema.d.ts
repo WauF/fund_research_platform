@@ -257,7 +257,7 @@ export interface components {
         };
         /**
          * CorrectionField
-         * @description Holding fields a reviewer may correct (frontend: provisional.ts, CORRECTION_FIELDS).
+         * @description Holding fields a reviewer may correct (frontend: lib/labels.ts, CORRECTION_FIELDS).
          * @enum {string}
          */
         CorrectionField: "value" | "weight" | "isin" | "held_fund_code" | "asset_type";

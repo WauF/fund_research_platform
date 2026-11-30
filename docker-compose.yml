@@ -108,7 +108,7 @@ services:
     environment:
       API_URL: http://api:8000
       DATA_SOURCE: ${DATA_SOURCE:-api}
-      MOCK_FEATURES: ${MOCK_FEATURES:-corrections}
+      MOCK_FEATURES: ${MOCK_FEATURES:-}
       # The mock pdf feature reads <MOCK_PDF_DIR>/<CODE>/<original_filename>; the KAP PDFs live
       # in the repo (decision 0007), so mount them read-only instead of baking them into the image.
       MOCK_PDF_DIR: /data/raw

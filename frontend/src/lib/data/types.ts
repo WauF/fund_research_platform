@@ -2,8 +2,6 @@
 // (SPEC-0004, REQ-08). Existing endpoints: generated from the OpenAPI document (REQ-13).
 import type { components } from "@/lib/api/schema";
 
-export type * from "@/lib/api/provisional";
-
 type Schemas = components["schemas"];
 
 export type DocumentOut = Schemas["DocumentOut"];
@@ -22,10 +20,21 @@ export type ExposureGraph = Schemas["ExposureGraph"];
 export type ExposureAnalytics = Schemas["ExposureAnalytics"];
 export type FundOverlap = Schemas["FundOverlapOut"];
 
+// Reviewers' decisions (#33). A resolution is a CorrectionOut with field null: nothing changed,
+// the issue was reviewed. row_no null: the report as a whole.
+export type CorrectionField = Schemas["CorrectionField"];
+export type Correction = Schemas["CorrectionOut"];
+/** Body of POST .../holdings/{row_no}/corrections. Decimals are strings; weight is a fraction. */
+export type CorrectionInput = Schemas["CorrectionInput"];
+/** Body of POST .../holdings/{row_no}/resolutions and .../runs/{run_id}/resolutions. */
+export type ReviewInput = Schemas["ReviewInput"];
+
 export type HoldingsQuery = {
   runId?: string;
   onlyOk?: boolean;
   status?: RecordStatus;
+  /** The records after review: corrections applied, resolved rows ok (status filters on that). */
+  effective?: boolean;
 };
 
 export type UploadResult = {
