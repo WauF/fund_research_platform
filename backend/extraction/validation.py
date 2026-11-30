@@ -202,7 +202,10 @@ def _explain_weight(h: Holding, bases: dict[WeightBasis, Decimal]) -> str | None
     if trailing < 3:
         return None
     numbers = [(t, n) for t in tokens if (n := _tr_number(t)) is not None]
-    percents = {_percent_text(n / 100) for _, n in numbers[-3:]}  # group %, FPD, FTD
+    # The last three numbers are group %, FPD, FTD on a line with an FTD column. On a line without
+    # one (TPC's USD collateral: nominal, value, group %, FPD) they are value, group %, FPD: the
+    # value is then among them, so the "another number on the line" hint below can't point at it.
+    percents = {_percent_text(n / 100) for _, n in numbers[-3:]}
     printed = _percent_text(h.weight)
     if printed not in percents:
         return f"{printed} is not one of the row's printed percentages: it was misread"
