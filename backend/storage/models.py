@@ -2,6 +2,7 @@
 
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from enum import StrEnum
 from typing import Any
 from uuid import UUID
 
@@ -94,6 +95,10 @@ class ExtractionRun(Base):
     summary: Mapped["ReportSummaryRow | None"] = relationship(
         back_populates="run", cascade="all, delete-orphan"
     )
+    # Reviewers' decisions on this run (storage.corrections), oldest first.
+    corrections: Mapped[list["Correction"]] = relationship(
+        cascade="all, delete-orphan", order_by="Correction.id"
+    )
 
 
 class _ReportScopedColumns:
@@ -156,3 +161,44 @@ class ReportSummaryRow(_ReportScopedColumns, Base):
     currency: Mapped[str] = mapped_column(String(3))
 
     run: Mapped[ExtractionRun] = relationship(back_populates="summary")
+
+
+class CorrectionField(StrEnum):
+    """Holding fields a reviewer may correct (frontend: provisional.ts, CORRECTION_FIELDS)."""
+
+    VALUE = "value"
+    WEIGHT = "weight"
+    ISIN = "isin"
+    HELD_FUND_CODE = "held_fund_code"
+    ASSET_TYPE = "asset_type"
+
+
+class Correction(Base):
+    """A reviewer's decision on an extraction run: a field correction or a resolution (#33).
+
+    - field set: the row's field gets new_value; old_value is what it was just before.
+    - field None: "resolve with a note". Nothing changes; the issues of the row (row_no set) or of
+      the whole report (row_no None) count as reviewed.
+    The extracted records and the run's issues are never changed: the effective state is computed
+    from them plus these rows (storage.corrections). Evaluation scores the raw extraction only.
+    """
+
+    __tablename__ = "corrections"
+
+    id: Mapped[int] = mapped_column(BigId, primary_key=True)
+    extraction_run_id: Mapped[UUID] = mapped_column(
+        ForeignKey("extraction_runs.id", ondelete="CASCADE"), index=True
+    )
+    row_no: Mapped[int | None] = mapped_column(Integer)  # None: the report as a whole
+    field: Mapped[CorrectionField | None] = mapped_column(
+        str_enum(CorrectionField, "correction_field")
+    )
+    # As strings in the API's form (decimals as "0.0572", enums as their value).
+    old_value: Mapped[str | None] = mapped_column(Text)
+    new_value: Mapped[str | None] = mapped_column(Text)
+    note: Mapped[str] = mapped_column(Text)
+    # A name for now (no auth yet): a correction without a reviewer is not a review.
+    created_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), server_default=func.now()
+    )

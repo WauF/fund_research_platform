@@ -305,9 +305,16 @@ sessizce geçmesin.
 
 ## 8. Açık konular
 
+`corrections` tablosu ve "geçerli kayıt" konusu kapandı (#33, migration 0003): düzeltmeler ve
+"notla çözüldü" kararları `corrections` tablosunda ayrı satırlar olarak saklanır; çıkarılan
+kayıtlar ve run'ın `issues` alanı hiç değişmez. Geçerli kayıt bunlardan hesaplanır
+(`storage/corrections.py`): bir kaydı işaretleyen her şey incelenince kayıt `ok` sayılır, bütün
+issue'lar incelenince run da `ok` sayılır ve look-through'a girer (`latest_run(only_ok=True)`,
+karar 0008). API'de `RunOut.effective_status` ve `GET .../holdings?effective=true`. Değerlendirme
+(F1) her zaman ham çıkarımı puanlar.
+
 | Konu | Sorumlu | Etkisi |
 |---|---|---|
 | **Exposure JSON formatı** (look-through sonucunun API ve snapshot biçimi) | Yusuf Eren + Ahmet Emre | `snapshots` tablosu ve exposure uç noktaları buna bağlı |
 | **Bir fonun birden fazla raporu** — referans tarihe göre hangisinin seçileceği nerede yapılacak (sorgu mu, motor mu) | Yusuf Eren + Ahmet Emre | Haftalık rapor yayınlayan fonlar |
-| **`corrections` tablosu ve "geçerli kayıt"** — inceleme ekranındaki düzeltmeler nasıl saklanacak | Ahmet Emre | İnceleme akışı |
 | **Karar 0008'in onayı** | Akif + Yusuf Eren | Run seçimi kuralı |

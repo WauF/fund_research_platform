@@ -15,7 +15,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from schemas.holding import Holding, ReportSummary, Status
-from storage import documents, extractions
+from storage import corrections, documents, extractions
 from storage.db import Base, get_session
 from storage.models import ExtractionRun
 
@@ -36,6 +36,9 @@ class RunOut(BaseModel):
     model: str
     prompt_version: str | None
     status: Status
+    # The status after review: ok once a reviewer resolved or corrected everything that flagged
+    # the run (#33). status above stays what validation said.
+    effective_status: Status
     issues: list[IssueOut]
     holding_count: int
     created_at: datetime
@@ -63,6 +66,13 @@ def _to_schema[T: BaseModel](row: Base, model: type[T]) -> T:
     return model.model_validate(fields)
 
 
+def _clean_schema[T: BaseModel](record: T | None) -> T | None:
+    """_clean for a record that is already a schema object (the effective view)."""
+    if record is None:
+        return None
+    return record.model_copy(update={k: _clean(v) for k, v in record.__dict__.items()})
+
+
 def _run_out(run: ExtractionRun, holding_count: int) -> RunOut:
     return RunOut(
         id=run.id,
@@ -70,6 +80,7 @@ def _run_out(run: ExtractionRun, holding_count: int) -> RunOut:
         model=run.model,
         prompt_version=run.prompt_version,
         status=run.status,
+        effective_status=corrections.effective_status(run),
         issues=[IssueOut(**issue) for issue in run.issues],
         holding_count=holding_count,
         created_at=run.created_at,
@@ -102,12 +113,20 @@ def get_holdings(
     record_status: Annotated[
         Status | None, Query(alias="status", description="Only holdings with this status")
     ] = None,
+    effective: Annotated[
+        bool,
+        Query(description="Records after review: corrections applied, resolved rows ok (#33)"),
+    ] = False,
 ) -> HoldingsOut:
     """Holdings and report summary of one extraction run of a document.
 
     Without run_id the latest run is served, also when it needs review: the response's run.status
     and each record's status say so. Pass only_ok=true to get the latest run that passed
-    validation instead.
+    validation instead (or that a reviewer cleared).
+
+    effective=true serves the records after review: corrected fields carry their new values and
+    resolved records count as ok. Without it the records are served exactly as extracted; the
+    corrections are listed at .../runs/{run_id}/corrections.
     """
     _require_document(session, document_id)
     if run_id is not None:
@@ -122,9 +141,16 @@ def get_holdings(
             detail = "no extraction run" + (" that passed validation" if only_ok else "")
             raise HTTPException(status.HTTP_404_NOT_FOUND, f"{detail} for document {document_id}")
 
+    holding_count = extractions.count_holdings(session, [run.id])[run.id]
+    if effective:
+        view = corrections.effective_run(run)
+        return HoldingsOut(
+            run=_run_out(run, holding_count),
+            summary=_clean_schema(view.summary),
+            holdings=[_clean_schema(h) for h in view.holdings if record_status in (None, h.status)],
+        )
     rows = extractions.list_holdings(session, run.id, status=record_status)
     summary = extractions.get_summary(session, run.id)
-    holding_count = extractions.count_holdings(session, [run.id])[run.id]
     return HoldingsOut(
         run=_run_out(run, holding_count),
         summary=_to_schema(summary, ReportSummary) if summary else None,
