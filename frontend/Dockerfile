@@ -18,10 +18,13 @@ RUN npm run build
 # --- Runtime: non-root `node` user from the base image ---
 FROM node:22-alpine
 WORKDIR /app
+# The release version (v0.1.0) or sha-<commit>, set by release.yml.
+ARG BUILD_VERSION=dev
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
-    HOSTNAME=0.0.0.0
+    HOSTNAME=0.0.0.0 \
+    BUILD_VERSION=$BUILD_VERSION
 
 COPY --from=builder --chown=node:node /app/public ./public
 COPY --from=builder --chown=node:node /app/.next/standalone ./

@@ -28,8 +28,11 @@ RUN groupadd --system app && useradd --system --gid app --no-create-home app
 WORKDIR /app
 COPY --from=builder --chown=app:app /app /app
 
+# The release version (v0.1.0) or sha-<commit>, set by release.yml; GET /health reports it.
+ARG BUILD_VERSION=dev
 ENV PATH="/app/.venv/bin:$PATH" \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    BUILD_VERSION=$BUILD_VERSION
 
 USER app
 EXPOSE 8000

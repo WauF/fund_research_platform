@@ -24,6 +24,11 @@ class Settings(BaseSettings):
 
     max_upload_mb: int = 50
 
+    # Set when the image is built (Dockerfile ARG BUILD_VERSION, release.yml): v0.1.0 for a tagged
+    # release, sha-<commit> for a build of main, "dev" for a local build. Not APP_VERSION: that one
+    # is in .env, which compose passes to the container and would hide the image's own version.
+    build_version: str = "dev"
+
     @property
     def database_url(self) -> URL:
         return URL.create(
