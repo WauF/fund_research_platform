@@ -180,3 +180,81 @@ def test_corpus_failed_upload_is_retried(session, s3, corpus):
 
 def test_baseline_model_name_matches_data_contract():
     assert BASELINE_MODEL == "baseline"
+
+
+# --- recorded LLM runs (ingest_corpus --llm) ---------------------------------------------------
+
+
+def irf_recording() -> dict:
+    [rec] = script.read_recordings(["IRF"])
+    return rec
+
+
+def test_recorded_run_uploads_the_real_pdf_and_saves_the_run(session, s3):
+    rec = irf_recording()
+    store = ObjectStore(s3, BUCKET)
+
+    [outcome] = script.ingest_recordings(session, store, [rec])
+
+    assert outcome.result == "saved", outcome
+    doc = get_by_sha256(session, rec["pdf_sha256"])
+    body = s3.get_object(Bucket=BUCKET, Key=doc.storage_key)["Body"].read()
+    assert script.hashlib.sha256(body).hexdigest() == rec["pdf_sha256"]
+    [run] = list_runs(session, doc.id)
+    assert (run.model, run.prompt_version, run.status) == (
+        "manual/claude-opus-5-5",
+        rec["prompt_version"],
+        Status.OK,
+    )
+    rows = list_holdings(session, run.id)
+    assert len(rows) == 23
+    assert {r.weight_basis for r in rows} == {WeightBasis.TOTAL.value}
+
+
+def test_recorded_run_loaded_twice_adds_nothing_unless_forced(session, s3):
+    store = ObjectStore(s3, BUCKET)
+    script.ingest_recordings(session, store, [irf_recording()])
+
+    [again] = script.ingest_recordings(session, store, [irf_recording()])
+    [forced] = script.ingest_recordings(session, store, [irf_recording()], force=True)
+
+    assert (again.result, forced.result) == ("skipped", "saved")
+    doc = get_by_sha256(session, irf_recording()["pdf_sha256"])
+    assert len(list_runs(session, doc.id)) == 2
+
+
+def test_baseline_and_llm_runs_share_one_document(session, s3):
+    # The same PDF through both loaders: one document, one run per extractor.
+    rec = irf_recording()
+    store = ObjectStore(s3, BUCKET)
+    [row] = script.read_corpus(script.ROOT / "data" / "corpus.csv", ["IRF"])
+
+    [base] = script.ingest_corpus(session, store, [row])
+    [llm] = script.ingest_recordings(session, store, [rec])
+
+    assert (base.result, llm.result) == ("saved", "saved")
+    doc = get_by_sha256(session, rec["pdf_sha256"])
+    assert sorted(r.model for r in list_runs(session, doc.id)) == [
+        BASELINE_MODEL,
+        "manual/claude-opus-5-5",
+    ]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        pytest.param({"request_sha256": {"system": "0" * 64}}, id="made-for-another-prompt"),
+        pytest.param({"pdf_sha256": "0" * 64}, id="made-for-another-pdf"),
+    ],
+)
+def test_stale_recording_writes_nothing(session, s3, change):
+    rec = irf_recording()
+    if "request_sha256" in change:
+        change = {"request_sha256": rec["request_sha256"] | change["request_sha256"]}
+    store = ObjectStore(s3, BUCKET)
+
+    [outcome] = script.ingest_recordings(session, store, [rec | change])
+
+    assert outcome.result == "stale", outcome
+    assert get_by_sha256(session, irf_recording()["pdf_sha256"]) is None
+    assert s3.list_objects_v2(Bucket=BUCKET).get("KeyCount", 0) == 0

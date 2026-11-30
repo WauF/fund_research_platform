@@ -2,6 +2,13 @@
 
 Run from backend/ with the stack up (POSTGRES_* and S3_* as in .env):
     uv run python -m scripts.ingest_corpus [--dry-run] [--force] [FUND ...]
+    uv run python -m scripts.ingest_corpus --llm [--force] [FUND ...]
+
+--llm loads the recorded LLM runs (tests/recorded/, see scripts/llm_manual.py) instead: each is
+replayed through the same code as a live run and saved with its model and prompt version. A
+recording made for another prompt version or another PDF is refused, never loaded silently. A
+document that already has a run with the same model and prompt version is skipped unless --force,
+so loading twice adds nothing.
 
 For each report: the PDF is uploaded, then registered, in the same order as POST /documents (same
 sha256 -> same document and object key, so a retry after a failed upload is safe), then extracted
@@ -15,6 +22,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import json
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
@@ -29,7 +37,9 @@ from extraction.baseline import (
     detect_meta,
     parse_report,
 )
-from extraction.ingest import BASELINE_MODEL, ingest_baseline
+from extraction.ingest import BASELINE_MODEL, ingest_baseline, ingest_llm
+from extraction.llm import extract_with_llm
+from extraction.llm_client import RecordedClient, StaleRecording
 from extraction.pdf_text import extract_pages
 from extraction.validation import validate_report
 from schemas.holding import ReportKind
@@ -38,6 +48,7 @@ from storage.extractions import list_runs
 from storage.objects import ObjectStore
 
 ROOT = Path(__file__).resolve().parents[2]
+RECORDED = ROOT / "backend" / "tests" / "recorded"
 
 
 @dataclass
@@ -81,7 +92,6 @@ def ingest_corpus(
         if not pdf.is_file():
             outcomes.append(Outcome(code, "missing", str(pdf)))
             continue
-        body = pdf.read_bytes()
         pages = extract_pages(pdf)
         meta = _meta(row)
         try:
@@ -98,19 +108,7 @@ def ingest_corpus(
             outcomes.append(Outcome(code, "unsupported", str(exc)))
             continue
 
-        sha256 = hashlib.sha256(body).hexdigest()
-        storage_key = f"pdfs/{sha256}.pdf"
-        # Upload first, register second (as POST /documents): if the upload fails, no row points
-        # to a missing object. The key is content-addressed, so uploading again is harmless.
-        with open(pdf, "rb") as f:
-            store.put(storage_key, f, "application/pdf")
-        document, created = add_document(
-            session,
-            sha256=sha256,
-            original_filename=pdf.name,
-            size_bytes=len(body),
-            storage_key=storage_key,
-        )
+        document, created = _register(session, store, pdf)
         if (
             not created
             and not force
@@ -124,15 +122,101 @@ def ingest_corpus(
     return outcomes
 
 
+def _register(session: Session, store: ObjectStore, pdf: Path):
+    """Upload, then register the PDF (as POST /documents). Returns (document, created).
+
+    Upload first: if it fails, no row points to a missing object. The key is content-addressed,
+    so uploading again is harmless, and the same sha256 always gives the same document.
+    """
+    body = pdf.read_bytes()
+    sha256 = hashlib.sha256(body).hexdigest()
+    storage_key = f"pdfs/{sha256}.pdf"
+    with open(pdf, "rb") as f:
+        store.put(storage_key, f, "application/pdf")
+    return add_document(
+        session,
+        sha256=sha256,
+        original_filename=pdf.name,
+        size_bytes=len(body),
+        storage_key=storage_key,
+    )
+
+
+def read_recordings(only: Iterable[str] = (), folder: Path = RECORDED) -> list[dict]:
+    only = set(only)
+    recordings = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(folder.glob("*.json"))]
+    return [r for r in recordings if not only or r["fund_code"] in only]
+
+
+def ingest_recordings(
+    session: Session,
+    store: ObjectStore,
+    recordings: Iterable[dict],
+    root: Path = ROOT,
+    *,
+    force: bool = False,
+) -> list[Outcome]:
+    """Save recorded LLM runs as extraction runs of their documents."""
+    outcomes = []
+    for rec in recordings:
+        code = rec["fund_code"]
+        pdf = root / rec["pdf_path"]
+        if not pdf.is_file():
+            outcomes.append(Outcome(code, "missing", str(pdf)))
+            continue
+        if hashlib.sha256(pdf.read_bytes()).hexdigest() != rec["pdf_sha256"]:
+            outcomes.append(Outcome(code, "stale", f"recorded for another version of {pdf.name}"))
+            continue
+        meta = ReportMeta(
+            code,
+            date.fromisoformat(rec["period_start"]),
+            date.fromisoformat(rec["period_end"]),
+            ReportKind(rec["report_kind"]),
+        )
+        try:  # before touching storage: a stale recording must leave nothing behind
+            extraction = extract_with_llm(rec["pages"], meta, RecordedClient(rec))
+        except StaleRecording as exc:
+            outcomes.append(Outcome(code, "stale", str(exc)))
+            continue
+        document, created = _register(session, store, pdf)
+        same = [
+            r
+            for r in list_runs(session, document.id)
+            if (r.model, r.prompt_version) == (extraction.model, extraction.prompt_version)
+        ]
+        if same and not force:
+            outcomes.append(
+                Outcome(code, "skipped", f"document {document.id} already has this run")
+            )
+            continue
+        run = ingest_llm(
+            session, document_id=document.id, extraction=extraction, pages=rec["pages"]
+        )
+        detail = f"document {document.id}, {len(run.holdings)} rows, {run.status.value}"
+        outcomes.append(Outcome(code, "saved", f"{detail} ({extraction.model})"))
+    return outcomes
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("funds", nargs="*", help="only these fund codes")
     parser.add_argument("--dry-run", action="store_true", help="no database or object storage")
     parser.add_argument("--force", action="store_true", help="re-extract documents with a run")
+    parser.add_argument("--llm", action="store_true", help="load the recorded LLM runs instead")
     args = parser.parse_args()
     rows = read_corpus(ROOT / "data" / "corpus.csv", args.funds)
 
-    if args.dry_run:
+    if args.llm:
+        from sqlalchemy.orm import sessionmaker
+
+        from storage.db import get_engine
+        from storage.objects import get_object_store
+
+        with sessionmaker(get_engine())() as session:
+            outcomes = ingest_recordings(
+                session, get_object_store(), read_recordings(args.funds), force=args.force
+            )
+    elif args.dry_run:
         outcomes = ingest_corpus(None, None, rows)
     else:
         from sqlalchemy.orm import sessionmaker
