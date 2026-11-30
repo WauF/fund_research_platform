@@ -188,3 +188,81 @@ def test_get_document(client) -> None:
 
     assert client.get(f"/documents/{created['id']}").json() == created
     assert client.get("/documents/999").status_code == 404
+
+
+# --- GET /documents/{id}/pdf (REQ-10) ------------------------------------------------------------
+
+
+def test_pdf_is_served_as_stored(client) -> None:
+    content = make_pdf("irf-2026-09")
+    created = upload(client, content, "IRF_2026-09.pdf").json()
+
+    response = client.get(f"/documents/{created['id']}/pdf")
+
+    assert response.status_code == 200
+    assert response.content == content
+    assert response.headers["content-type"] == "application/pdf"
+    assert response.headers["content-length"] == str(len(content))
+    assert response.headers["content-disposition"] == (
+        f"inline; filename=\"document-{created['id']}.pdf\"; filename*=UTF-8''IRF_2026-09.pdf"
+    )
+
+
+def test_kap_wrapped_pdf_is_served_without_the_wrapper(client, s3) -> None:
+    pdf = make_pdf("gtm-2026-09")
+    created = upload(client, kap_wrap(pdf), "GTM_2026-09.pdf").json()
+
+    response = client.get(f"/documents/{created['id']}/pdf")
+
+    assert response.status_code == 200
+    assert response.content == pdf  # a strict PDF: starts with %PDF-
+    assert response.headers["content-length"] == str(len(pdf))
+    # The stored object is not changed: its hash still matches data/corpus.csv (decision 0011).
+    stored = s3.get_object(Bucket=BUCKET, Key=created["storage_key"])["Body"].read()
+    assert hashlib.sha256(stored).hexdigest() == created["sha256"]
+
+
+def test_large_wrapped_pdf_is_streamed_whole(client, session_factory, s3) -> None:
+    # Larger than the 1 MiB chunk and than the test upload limit, so stored directly.
+    pdf = make_pdf("x" * (2 * 1024 * 1024 + 123))
+    wrapped = kap_wrap(pdf)
+    key = f"pdfs/{hashlib.sha256(wrapped).hexdigest()}.pdf"
+    s3.put_object(Bucket=BUCKET, Key=key, Body=wrapped)
+    with session_factory() as session:
+        document, _ = documents.add_document(
+            session,
+            sha256=hashlib.sha256(wrapped).hexdigest(),
+            original_filename="PPI_2026-09.pdf",
+            size_bytes=len(wrapped),
+            storage_key=key,
+        )
+
+    response = client.get(f"/documents/{document.id}/pdf")
+
+    assert response.status_code == 200
+    assert response.content == pdf
+
+
+def test_turkish_filename_is_encoded(client) -> None:
+    created = upload(client, make_pdf("iş"), "İş Portföy_2026-09.pdf").json()
+
+    disposition = client.get(f"/documents/{created['id']}/pdf").headers["content-disposition"]
+
+    assert disposition.endswith("filename*=UTF-8''%C4%B0%C5%9F%20Portf%C3%B6y_2026-09.pdf")
+
+
+def test_pdf_of_unknown_document_is_404(client) -> None:
+    response = client.get("/documents/999/pdf")
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "document 999 not found"
+
+
+def test_pdf_missing_from_storage_is_a_server_error(client, s3) -> None:
+    created = upload(client, make_pdf("lost")).json()
+    s3.delete_object(Bucket=BUCKET, Key=created["storage_key"])
+
+    response = client.get(f"/documents/{created['id']}/pdf")
+
+    assert response.status_code == 500
+    assert "missing from object storage" in response.json()["detail"]
