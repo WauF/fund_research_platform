@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from schemas.holding import Holding, ReportSummary, Status
+from storage.corrections import effective_status
 from storage.models import Document, ExtractionRun, HoldingRow, ReportSummaryRow
 
 
@@ -99,17 +100,20 @@ def latest_run(
     """The run served for a document by default (decision 0008).
 
     only_ok=True skips runs that need review: use it for anything computed from the data (e.g.
-    look-through), where a faulty run must not be used.
+    look-through), where a faulty run must not be used. A run counts as ok once a reviewer has
+    resolved or corrected everything that flagged it (storage.corrections.effective_status).
+    Look-through should then read storage.corrections.effective_run(run).holdings, which carry
+    the corrected values.
     """
     query = (
         select(ExtractionRun)
         .where(ExtractionRun.document_id == document_id)
         .order_by(ExtractionRun.created_at.desc(), ExtractionRun.id)
-        .limit(1)
     )
-    if only_ok:
-        query = query.where(ExtractionRun.status == Status.OK)
-    return session.scalars(query).first()
+    if not only_ok:
+        return session.scalars(query.limit(1)).first()
+    # Few runs per document: check them newest first rather than encode the review rule in SQL.
+    return next((r for r in session.scalars(query) if effective_status(r) is Status.OK), None)
 
 
 def list_holdings(
