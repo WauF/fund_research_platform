@@ -10,6 +10,9 @@ row in `corrections`; the effective state is computed from both:
 - A run counts as ok once every issue is reviewed and every record counts as ok. Look-through then
   uses it (latest_run(only_ok=True), decision 0008).
 - Field corrections are applied to the effective records: the latest one per (row, field) wins.
+- Weights that are not on a known basis (weight_basis unknown, issue weight_basis_unknown) can't be
+  reviewed away: look-through would mix them with FTD weights, and weight_basis is not a field a
+  reviewer can correct. Such a run stays needs_review whatever is resolved; it needs a new run.
 
 Evaluation (extraction/evaluate.py) must keep scoring the raw extraction, never these records:
 otherwise corrections would inflate the accuracy number (criterion 1).
@@ -26,9 +29,12 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from schemas.holding import AssetType, Holding, ReportSummary, Status
+from schemas.holding import AssetType, Holding, ReportSummary, Status, WeightBasis
 from storage.db import Base
 from storage.models import Correction, CorrectionField, ExtractionRun, HoldingRow
+
+# Issues a reviewer's note can't clear: the extraction itself has to be redone.
+UNRESOLVABLE = frozenset({"weight_basis_unknown"})
 
 
 class CorrectionError(ValueError):
@@ -132,9 +138,13 @@ def effective_run(
     if summary is not None and summary.status is Status.NEEDS_REVIEW and report_cleared:
         summary = summary.model_copy(update={"status": Status.OK})
 
-    open_issues = [i for i in run.issues if i.get("row_no") not in reviewed]
-    records_ok = all(h.status is Status.OK for h in holdings) and (
-        summary is None or summary.status is Status.OK
+    open_issues = [
+        i for i in run.issues if i.get("row_no") not in reviewed or i.get("code") in UNRESOLVABLE
+    ]
+    records_ok = (
+        all(h.status is Status.OK for h in holdings)
+        and all(h.weight_basis is not WeightBasis.UNKNOWN for h in holdings)
+        and (summary is None or summary.status is Status.OK)
     )
     status = Status.OK if not open_issues and records_ok else Status.NEEDS_REVIEW
     return EffectiveRun(status, holdings, summary, open_issues)
@@ -209,8 +219,12 @@ def add_resolution(
     LookupError: no such row. NothingToResolve: the row or report has no issue to resolve.
     """
     if row_no is None:
-        if not any(i.get("row_no") is None for i in run.issues):
+        report_issues = [i for i in run.issues if i.get("row_no") is None]
+        if not report_issues:
             raise NothingToResolve("the report has no report-level issue to resolve")
+        if all(i.get("code") in UNRESOLVABLE for i in report_issues):
+            codes = ", ".join(sorted({i["code"] for i in report_issues}))
+            raise NothingToResolve(f"{codes} can't be resolved with a note: the run must be redone")
     else:
         row = _row(run, row_no)
         has_issue = any(i.get("row_no") == row_no for i in run.issues)

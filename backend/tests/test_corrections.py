@@ -128,6 +128,41 @@ def test_an_unexplained_flag_needs_a_decision_on_that_row(session, document_id) 
     assert corrections.effective_status(run) is Status.OK
 
 
+BASIS_ISSUE = {
+    "code": "weight_basis_unknown",
+    "message": "weights not converted to the total basis",
+    "row_no": None,
+}
+
+
+def test_weights_on_an_unknown_basis_can_not_be_reviewed_away(session, document_id) -> None:  # noqa: F811
+    # ZBJ before decision 0013: a report-level resolution must not send weights of an unknown basis
+    # to look-through, where they would be mixed with FTD weights.
+    run_id = uuid4()
+    rows = [holding(run_id, n, weight_basis="unknown") for n in (1, 2)]
+    run = save(
+        session,
+        document_id,
+        run_id,
+        holdings=rows,
+        summary=summary(run_id, status=Status.NEEDS_REVIEW),
+        issues=[REPORT_ISSUE, BASIS_ISSUE],
+    )
+
+    corrections.add_resolution(session, run, None, **WHO)  # clears weight_total only
+
+    view = corrections.effective_run(run)
+    assert view.status is Status.NEEDS_REVIEW
+    assert view.open_issues == [BASIS_ISSUE]
+    assert extractions.latest_run(session, document_id, only_ok=True) is None
+
+
+def test_an_unknown_basis_alone_can_not_be_resolved(session, document_id) -> None:  # noqa: F811
+    run = flagged_run(session, document_id, [BASIS_ISSUE], report_level=True)
+    with pytest.raises(corrections.NothingToResolve, match="weight_basis_unknown"):
+        corrections.add_resolution(session, run, None, **WHO)
+
+
 def test_deleting_a_run_deletes_its_corrections(session, document_id) -> None:  # noqa: F811
     run = flagged_run(session, document_id, [ROW_ISSUE])
     corrections.add_resolution(session, run, 1, **WHO)
