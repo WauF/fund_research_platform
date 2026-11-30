@@ -70,9 +70,15 @@ EXPECTED_ISSUES = {
         ("holdings_value_mismatch", None),
         ("weights_mismatch", None),
     ],
+    # GTM prints no weight at all on one MPARK lot (42.610,50 TL): with an unknown basis the
+    # weight is not derived, so the row is reported, not guessed.
+    "GTM_2026-09__manual_claude-opus-5-5": [("extraction_error", None)],
 }
-# Rows the code could not convert: only where the OCR text misread a number.
-EXPECTED_ERRORS = {"NJR_2026-09__manual_claude-opus-5-5": 1}
+# Rows the code could not convert: a number the OCR text misread (NJR) or the report left out (GTM).
+EXPECTED_ERRORS = {
+    "NJR_2026-09__manual_claude-opus-5-5": 1,
+    "GTM_2026-09__manual_claude-opus-5-5": 1,
+}
 
 
 @pytest.mark.parametrize("path", RECORDINGS, ids=lambda p: p.stem)
