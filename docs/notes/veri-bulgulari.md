@@ -197,6 +197,8 @@ taranmış) açıkça "desteklenmiyor" olarak reddediliyor. LLM çıkarımı bu 
 8. **iCloud Masaüstü senkronu " 2" kopyaları üretiyor (24.11).** Repo `~/Desktop` altında olunca git dosya
    değiştirdiğinde iCloud `graph 2.py` gibi birebir kopyalar bırakıyor; pytest bunları da topluyor.
    Repo iCloud dışında tutulmalı; `git status`'ta `" 2."` görünürse silinmeli.
+   *(30.11: yine 23 kopya çıktı, hepsi orijinalle aynı (bazıları yalnız satır sonu farkıyla); Çöp'e
+   taşındı. Klasör iCloud'da "İndirilmiş tut" yapıldı.)*
 9. **corpus.csv notları da eskiyor (24.11).** BGP satırında "Eylül raporu olamaz (muhtemelen Ağustos)"
    yazıyordu. Raporun ay sonu pay fiyatı 6,809489, IRF'nin 30.09'da BGP için kullandığı fiyatla aynı:
    rapor Eylül'e ait. Not düzeltildi.
@@ -240,3 +242,31 @@ taranmış) açıkça "desteklenmiyor" olarak reddediliyor. LLM çıkarımı bu 
     **nominal aracın para biriminde, değer TL** (nominal × raporun kuru). KAP'ın bu satırdaki 0,02'si
     de buradan: oranı USD nominalden hesaplamış (835.998,44 / FPD = %0,016). Bu satırda "USD" adın
     parçası (döviz cinsi sütunu boş); ad artık grup başlığından alınıyor.
+14. **Rapor kendi portföy değerinin tamamını listelemeyebilir (29.11, ZBJ).** ZBJ'nin basılı satır
+    oranlarının toplamı %97,822688; satır atlanmadı (sayfa görüntüsüyle kontrol edildi). Doğrulama
+    `holdings_value_mismatch` verir, run `needs_review` kalır; eksik %2,18 uydurulmaz.
+15. **Astra şablonu yüzde sütununa kesir basıyor (29–30.11, EIB, PGD, EID).** Ters repo / TPP satırı
+    `%0,18` gibi satırların arasında `0,013053439` basar: yüzde okununca 100 kat küçük. Tek oran
+    sütununun tabanı `infer_basis` ile sayılardan çıkarılır ([0013](../decisions/0013-tek-oranli-raporlarda-agirlik-tabani.md));
+    uymayan satır işaretlenir, düzeltmeyle çözülür, tahmin edilmez.
+16. **Raporun kendi ifadesi KAP künyesiyle çelişebilir; KAP kazanır (29.11, FGS).** PDF "Haftalık Pay
+    Fiyatı" diyor, bu dosyayı taşıyan KAP bildirimi (1670727) "9. Aylık", "Eylül 2026 Aylık Rapor".
+    Dönem KAP'tan alınır (#38).
+17. **Döngüler gerçek (29–30.11).** ICH↔PBI, SUA↔SUB ve SUA→USY→SUB→SUA korpusta var. Look-through
+    döngüyü ayrı raporlar; recursive ve matris yöntemi döngüyle birlikte 1e-9 içinde aynı sonucu verir.
+18. **OCR metni belgenin metni olur (30.11, NJR, NLK).** Taranmış PDF'lerde metin katmanı yok. Tesseract
+    (tur, 300 dpi) çıktısı PDF'in sha256'sıyla `data/raw/<KOD>/ocr/` altında saklanır; LLM isteği ve
+    doğrulama bu metinle yapılır, kayıt `text_source` taşır. OCR hataları LLM okuma hatası gibi
+    yakalanır: NJR'de `1,17` → `117` (satır dönüştürülemedi, toplam tutmadı), bir ISIN kontrol hanesi.
+    Okunamayan bir satır (~60.000 TL, %0,005) atlandı ve kayıtta yazıyor. PDF değişirse eski OCR metni
+    reddedilir (`OCRMismatch`).
+19. **Aynı nakit iki yerde (30.11, NLK).** NLK EUR nakdini (1.000.303.199,77 TL) portföy tablosunda
+    listeliyor ama tablonun kendi toplamına değil HAZIR DEĞERLER'e sayıyor: satırlar toplamı %20 aşar.
+    Satır silinmez; doğrulama işaretler, insan karar verir.
+20. **PDF metni sütunları yapıştırabilir; bazı satırlar oran basmaz (30.11, GPB, GTM).** GPB'de
+    `15,439,556.31100.00%`: değer alıntıda ayrı sayı değil (`value_not_in_quote`). GTM'de bir MPARK lotu
+    hiç oran basmıyor: taban bilinmediği için türetilmez, satır raporlanır.
+21. **Held-out'tan önce prompt dondurulur (30.11).** Karar 0010 prompt'a eklendi (`2026-11-30.1`), 7 kayıt
+    aynı cevaplarla yeniden kaydedildi; held-out GPB, PGD, PPI bu sürümle, hiçbir gold etiketi yokken
+    ve şablona özel kod yazılmadan cevaplandı. Etiketleri Yusuf ve Ahmet PDF'ten, çıkarım çıktısını
+    görmeden yazar.
