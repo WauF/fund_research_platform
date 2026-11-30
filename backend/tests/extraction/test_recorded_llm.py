@@ -13,7 +13,7 @@ import pytest
 
 from extraction.baseline import parse_report
 from extraction.llm_client import RecordedClient, StaleRecording
-from extraction.pdf_text import extract_pages
+from extraction.pdf_text import document_text
 from scripts.llm_manual import replay
 from tests.extraction.test_baseline import IRF_META, IRF_PAGES
 
@@ -43,7 +43,36 @@ EXPECTED_ISSUES = {
     # ZBJ's table lists 97.82% of its own portfolio value: the printed row percentages add up to
     # 97.822688 and no printed line is left out (checked against the page image).
     "ZBJ_2026-09__manual_claude-opus-5-5": [("holdings_value_mismatch", None)],
+    # The Astra template (EID, PGD, like EIB) prints the TPP row's weight as a fraction
+    # (0,047745793) in a column of percentages. EID's ZPLIB is an ETF whose KAP code the report
+    # does not print, so look-through stops there.
+    "EID_2026-09__manual_claude-opus-5-5": [
+        ("fund_code_missing", 21),
+        ("weight_value_mismatch", 23),
+        ("weights_mismatch", None),
+    ],
+    "PGD_2026-09__manual_claude-opus-5-5": [("weight_value_mismatch", 27)],
+    # GPB's PDF text runs the value of its lease certificate into the next column
+    # ("15,439,556.31100.00%"), so the value is not a separate number in the quote.
+    "GPB_2026-09__manual_claude-opus-5-5": [("value_not_in_quote", 116)],
+    # NJR is scanned: the OCR text misreads a weight (1,17 as "117"), so that row cannot be
+    # converted and the rows no longer add up; it also misreads an ISIN check digit
+    # (TRD190728116). Its NPTLRF ETF has no KAP fund code in the report. All caught, none guessed.
+    "NJR_2026-09__manual_claude-opus-5-5": [
+        ("fund_code_missing", 35),
+        ("isin_check_digit", 39),
+        ("holdings_value_mismatch", None),
+        ("extraction_error", None),
+    ],
+    # NLK (scanned) lists its EUR cash (1.000.303.199,77) in the portfolio table, but counts it
+    # under HAZIR DEĞERLER: the table's own total leaves it out, so the rows are 20% over.
+    "NLK_2026-09__manual_claude-opus-5-5": [
+        ("holdings_value_mismatch", None),
+        ("weights_mismatch", None),
+    ],
 }
+# Rows the code could not convert: only where the OCR text misread a number.
+EXPECTED_ERRORS = {"NJR_2026-09__manual_claude-opus-5-5": 1}
 
 
 @pytest.mark.parametrize("path", RECORDINGS, ids=lambda p: p.stem)
@@ -53,7 +82,7 @@ def test_recording_replays_and_validates(path):
     # Every run here was answered by hand: the database and the review screen must say so.
     assert recording["model"].startswith("manual/"), recording["model"]
     extraction, check = replay(recording)
-    assert extraction.errors == []
+    assert len(extraction.errors) == EXPECTED_ERRORS.get(path.stem, 0), extraction.errors
     assert extraction.holdings, "the reply converted to no rows"
     assert [(i.code, i.row_no) for i in check.issues] == EXPECTED_ISSUES.get(path.stem, [])
 
@@ -62,12 +91,15 @@ def test_recording_replays_and_validates(path):
 def test_recorded_input_is_the_pdf_text_today(path):
     """The replay hashes the pages stored in the recording; this ties them to the real PDF.
 
-    If the PDF or the text extraction (extraction/pdf_text.py) changes, the recording is stale.
+    If the PDF, the text extraction (extraction/pdf_text.py) or the stored OCR text of a scanned
+    PDF (extraction/ocr.py) changes, the recording is stale.
     """
     recording = load(path)
     pdf = ROOT / recording["pdf_path"]
     assert hashlib.sha256(pdf.read_bytes()).hexdigest() == recording["pdf_sha256"]
-    assert extract_pages(pdf) == recording["pages"], f"{path.name} is stale: record it again"
+    pages, source = document_text(pdf)
+    assert pages == recording["pages"], f"{path.name} is stale: record it again"
+    assert recording["text_source"] == source
 
 
 def test_irf_recording_matches_the_baseline():
