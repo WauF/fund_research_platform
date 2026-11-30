@@ -1,7 +1,10 @@
 # 0006 — PDF'ten metin çıkarma aracı: pdfplumber
 
 - **Tarih:** 2026-10-25
-- **Durum:** önerildi
+- **Durum:** kabul edildi (29.11.2026). pdfplumber, `extraction/pdf_text.py` ile Ekim'den beri tek
+  araç; baseline, LLM isteği, doğrulama, kayıtlı LLM çalıştırmaları ve gold kontrol sayfası hep bu
+  metni kullanıyor. Kayıtlı çalıştırmalar CI'da her seferinde PDF'ten yeniden çıkarılan metinle
+  karşılaştırılıyor.
 - **Karar verenler:** Mehmet Akif Çavuş
 
 ## Bağlam
