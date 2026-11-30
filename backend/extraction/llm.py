@@ -124,6 +124,16 @@ def _num(text: str, fmt: NumberFormat) -> Decimal:
     return value
 
 
+def _reason(exc: Exception) -> str:
+    """One readable line for the review screen, not Pydantic's multi-line dump with a docs URL."""
+    if isinstance(exc, ValidationError):
+        return "; ".join(
+            f"{'.'.join(map(str, e['loc'])) or 'row'}: {e['msg'].lower()} (read {e['input']})"
+            for e in exc.errors(include_url=False)
+        )
+    return str(exc)
+
+
 def _derived_weight(value: Decimal, basis: WeightBasis, summary: ReportSummary | None) -> Decimal:
     """value / base on the given basis: portfolio value for FPD, total value for FTD."""
     if summary is None:
@@ -193,7 +203,7 @@ def convert(
                 )
             )
         except (ValueError, ValidationError) as exc:
-            errors.append(f"row {row_no} ({r.quote[:40]!r}) not converted: {exc}")
+            errors.append(f"row {row_no} ({r.quote[:40]!r}) not converted: {_reason(exc)}")
     # The model copies; a weight column that does not name its base is resolved here, from the
     # numbers (weights.infer_basis), so these reports can still reach look-through.
     return weights.infer_basis(holdings, summary), summary, errors

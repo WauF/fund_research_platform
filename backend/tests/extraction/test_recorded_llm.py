@@ -130,3 +130,14 @@ def test_recording_is_stale_when_the_prompt_changes():
     client = RecordedClient(recording)
     with pytest.raises(StaleRecording, match="system"):
         client.complete_json("a different prompt", "=== PAGE 1 ===\n", {})
+
+
+def test_a_row_that_cannot_be_converted_says_why_in_one_line():
+    # Shown on the review screen as is: no multi-line Pydantic dump, no docs URL (rehearsal 30.11).
+    [path] = RECORDED.glob("NJR_2026-09__*.json")
+    extraction, _ = replay(load(path))
+    [error] = extraction.errors
+    assert "\n" not in error and "pydantic.dev" not in error
+    assert error.endswith(
+        "not converted: weight: input should be less than or equal to 1 (read 1.17)"
+    )
