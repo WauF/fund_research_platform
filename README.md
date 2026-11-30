@@ -72,6 +72,23 @@ pre-commit install
 
 Ortam değişkenleri: `cp .env.example .env`.
 
+Backend testleri varsayılan olarak bellekteki SQLite üzerinde çalışır. Aynı testleri Postgres
+üzerinde (CI'daki `backend-postgres` job'ı gibi) yerelde çalıştırmak için compose Postgres'inde
+bir test veritabanı oluşturun ve `TEST_DATABASE_URL` ile `pytest` çalıştırın:
+
+```bash
+# Repo kökünde, bir kez
+docker compose up -d postgres
+docker compose exec -T postgres sh -c 'createdb -U "$POSTGRES_USER" fund_test'
+
+# backend/ içinde (<şifre>: .env içindeki POSTGRES_PASSWORD)
+TEST_DATABASE_URL="postgresql+psycopg://fund:<şifre>@127.0.0.1:5432/fund_test" uv run pytest
+```
+
+> **Uyarı:** Testler her testte tüm tabloları siler ve yeniden oluşturur. Bu yüzden veritabanı
+> adı `_test` ile bitmelidir; başka bir ad verilirse (ör. `fund_platform`) test çalıştırması
+> tablolara dokunmadan durur. `TEST_DATABASE_URL`'i asla geliştirme veritabanına yöneltmeyin.
+
 ### Frontend: mock ve gerçek veri
 
 Frontend her özelliği (`documents`, `holdings`, `pdf`, `corrections`, `exposure`) ayrı ayrı mock
