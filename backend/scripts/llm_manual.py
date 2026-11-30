@@ -13,6 +13,10 @@ Run from backend/:
         result
     The model is stored as "manual/<model>": a run answered by hand must never look like an API run
     in the database or on the review screen (review on #34).
+    uv run python -m scripts.llm_manual rerecord [FUND ...]
+        -> every recording (or these) rebuilt for the current prompt, with the same reply and
+        provenance. For a prompt change that the replies already follow (PROMPT_VERSION bump).
+Scanned reports use their stored OCR text (extraction.ocr); the recording says which source it is.
 """
 
 from __future__ import annotations
@@ -34,7 +38,7 @@ from extraction.llm import (
     validate_extraction,
 )
 from extraction.llm_client import RecordedClient, request_hashes
-from extraction.pdf_text import extract_pages
+from extraction.pdf_text import document_text
 from extraction.validation import ValidationResult
 from schemas.holding import ReportKind
 from scripts.ingest_corpus import read_corpus
@@ -53,7 +57,7 @@ def corpus_row(fund_code: str) -> dict[str, str]:
 
 def write_request(fund_code: str) -> Path:
     row = corpus_row(fund_code)
-    pages = extract_pages(ROOT / row["local_path"])
+    pages, _ = document_text(ROOT / row["local_path"])
     out = REQUESTS / fund_code
     out.mkdir(parents=True, exist_ok=True)
     (out / "system.txt").write_text(SYSTEM_PROMPT, encoding="utf-8")
@@ -64,7 +68,12 @@ def write_request(fund_code: str) -> Path:
 
 
 def make_recording(
-    row: dict[str, str], pages: list[str], reply: str, model: str, note: str
+    row: dict[str, str],
+    pages: list[str],
+    reply: str,
+    model: str,
+    note: str,
+    text_source: str = "pdfplumber",
 ) -> dict:
     """The recorded run: the reply with everything needed to replay and audit it."""
     return {
@@ -77,6 +86,7 @@ def make_recording(
         "model": model,
         "prompt_version": PROMPT_VERSION,
         "produced_by": note,
+        "text_source": text_source,
         "recorded_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "request_sha256": request_hashes(
             SYSTEM_PROMPT, render_pages(pages), LLMReport.model_json_schema()
@@ -100,17 +110,45 @@ def replay(recording: dict) -> tuple[LLMExtraction, ValidationResult]:
 
 
 def record(fund_code: str, reply_path: Path, model: str, note: str) -> Path:
+    return record_reply(fund_code, reply_path.read_text(encoding="utf-8"), model, note)
+
+
+def record_reply(fund_code: str, reply: str, model: str, note: str) -> Path:
     row = corpus_row(fund_code)
     pdf = ROOT / row["local_path"]
     if hashlib.sha256(pdf.read_bytes()).hexdigest() != row["sha256"]:
         raise SystemExit(f"{pdf} does not match its sha256 in corpus.csv")
-    pages = extract_pages(pdf)
-    reply = reply_path.read_text(encoding="utf-8")
+    pages, text_source = document_text(pdf)
     model = model if model.startswith("manual/") else f"manual/{model}"
-    recording = make_recording(row, pages, reply, model, note)
+    recording = make_recording(row, pages, reply, model, note, text_source)
     out = RECORDED / f"{fund_code}_{row['period_start'][:7]}__{model.replace('/', '_')}.json"
     out.write_text(json.dumps(recording, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     return out
+
+
+def rerecord(funds: list[str]) -> list[Path]:
+    """Rebuild recordings for the current prompt: same reply, model and provenance."""
+    out = []
+    for path in sorted(RECORDED.glob("*.json")):
+        old = json.loads(path.read_text(encoding="utf-8"))
+        if funds and old["fund_code"] not in funds:
+            continue
+        new = record_reply(old["fund_code"], old["reply"], old["model"], old["produced_by"])
+        if new != path:
+            raise SystemExit(f"{path.name} would be written as {new.name}")
+        out.append(new)
+    return out
+
+
+def print_check(path: Path) -> None:
+    extraction, check = replay(json.loads(path.read_text(encoding="utf-8")))
+    print(f"recorded {path.relative_to(ROOT)}")
+    print(f"rows: {len(extraction.holdings)}, summary: {extraction.summary is not None}")
+    for e in extraction.errors:
+        print(f"  error: {e}")
+    for i in check.issues:
+        print(f"  issue: {i.code} row={i.row_no} {i.message}")
+    print("validation: ok" if check.ok else f"validation: {len(check.issues)} issue(s)")
 
 
 def main() -> None:
@@ -123,20 +161,18 @@ def main() -> None:
     rec.add_argument("reply", type=Path)
     rec.add_argument("--model", required=True)
     rec.add_argument("--note", required=True, help="who produced the reply, and how")
+    rerec = sub.add_parser("rerecord", help="rebuild recordings for the current prompt")
+    rerec.add_argument("funds", nargs="*")
     args = parser.parse_args()
 
     if args.command == "request":
         print(f"request written to {write_request(args.fund)}")
         return
-    path = record(args.fund, args.reply, args.model, args.note)
-    extraction, check = replay(json.loads(path.read_text(encoding="utf-8")))
-    print(f"recorded {path.relative_to(ROOT)}")
-    print(f"rows: {len(extraction.holdings)}, summary: {extraction.summary is not None}")
-    for e in extraction.errors:
-        print(f"  error: {e}")
-    for i in check.issues:
-        print(f"  issue: {i.code} row={i.row_no} {i.message}")
-    print("validation: ok" if check.ok else f"validation: {len(check.issues)} issue(s)")
+    if args.command == "rerecord":
+        for path in rerecord(args.funds):
+            print_check(path)
+        return
+    print_check(record(args.fund, args.reply, args.model, args.note))
 
 
 if __name__ == "__main__":
