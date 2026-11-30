@@ -60,3 +60,37 @@ row_no,page,quote,name,asset_type,isin,instrument_code,held_fund_code,currency,v
   karşılaştırır (doğrulamadaki kuralın aynısı: fark ≤ %0,5).
 - Her dosyayı ikinci bir kişi rastgele 5 satırda PDF'le karşılaştırır (held-out dosyalarda
   Akif değil).
+
+## Satır satır kontrol sayfası
+Taslak dosyaları (`TASLAK` notlu satırlar) PDF'le karşılaştırmak için:
+
+```bash
+cd backend && uv run python -m scripts.gold_review TPC
+```
+
+`backend/evaluations/results/gold_review/TPC.html` oluşur (commit edilmez). Tarayıcıda açın:
+- Her satırda PDF'te o satırın basıldığı şerit, yanında değerlendirmenin puanladığı alanlar.
+  Sayılar raporun biçiminde (`977.400,00`, `%0,29`), göz göze karşılaştırılır.
+- Sayfanın başındaki "Eksik satır kontrolü": her gold satırının etrafında numaralı kutu var.
+  Kutusuz bir değer satırı gold'da eksik demektir.
+- <kbd>D</kbd> doğru, <kbd>Y</kbd> yanlış (nota ne yanlış olduğunu yazın), <kbd>J</kbd>/<kbd>K</kbd>
+  sonraki / önceki. Bitince "Kararları kaydet".
+
+Sonra:
+
+```bash
+cd backend && uv run python -m scripts.gold_review TPC --apply ~/Downloads/TPC_review.json --by Akif
+```
+
+- **Doğru işaretlenen satırlarda:** `TASLAK` kalkar, nota kimin ve ne zaman doğruladığı yazılır.
+- **Yanlış işaretlenenler:** yalnızca listelenir; düzeltmeyi CSV'de siz yaparsınız.
+- **Sonradan değişen satır:** kontrolden sonra değişen satırın kararı geçmez. Sayfayı yeniden üretin ve
+  yalnızca o satırlara tekrar bakın.
+
+**Kontrolü başka bir yapay zekâya yaptırmayın (27.11).** TPC'yi Gemini'ye ekran görüntülerinden
+kontrol ettirdik. Sayıları doğru okudu, ama iki "düzeltmesi" gold'a hata sokardı:
+- GMSTR için `FGS` yerine `GMSTR` önerdi. Kural 6'ya aykırı: look-through'da alt fon bağı kopardı.
+- Opsiyon satırlarına geçersiz kodları ISIN diye yazdırmak istedi: bir Bloomberg FIGI ve kontrol
+  hanesi tutmayan bir kod.
+
+Gold'daki her karar PDF'e bakan bir kişinindir.

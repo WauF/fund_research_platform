@@ -72,6 +72,67 @@ pre-commit install
 
 Ortam değişkenleri: `cp .env.example .env`.
 
+Backend testleri varsayılan olarak bellekteki SQLite üzerinde çalışır. Aynı testleri Postgres
+üzerinde (CI'daki `backend-postgres` job'ı gibi) yerelde çalıştırmak için compose Postgres'inde
+bir test veritabanı oluşturun ve `TEST_DATABASE_URL` ile `pytest` çalıştırın:
+
+```bash
+# Repo kökünde, bir kez
+docker compose up -d postgres
+docker compose exec -T postgres sh -c 'createdb -U "$POSTGRES_USER" fund_test'
+
+# backend/ içinde (<şifre>: .env içindeki POSTGRES_PASSWORD)
+TEST_DATABASE_URL="postgresql+psycopg://fund:<şifre>@127.0.0.1:5432/fund_test" uv run pytest
+```
+
+> **Uyarı:** Testler her testte tüm tabloları siler ve yeniden oluşturur. Bu yüzden veritabanı
+> adı `_test` ile bitmelidir; başka bir ad verilirse (ör. `fund_platform`) test çalıştırması
+> tablolara dokunmadan durur. `TEST_DATABASE_URL`'i asla geliştirme veritabanına yöneltmeyin.
+
+### Frontend: mock ve gerçek veri
+
+Frontend her özelliği (`documents`, `holdings`, `pdf`, `corrections`, `exposure`) ayrı ayrı mock
+veriden ya da backend'den okuyabilir. Değişkenler yalnızca Next.js sunucusunda, istek anında
+okunur; tarayıcı backend'i hiç çağırmaz. Aynı build her değerle çalışır.
+
+| Değişken | Değerler | Varsayılan | Anlamı |
+|---|---|---|---|
+| `DATA_SOURCE` | `mock`, `api` | `mock` | `mock`: tüm özellikler mock veri kullanır. `api`: `MOCK_FEATURES` dışındaki tüm özellikler backend'i kullanır. |
+| `MOCK_FEATURES` | virgülle ayrılmış özellik listesi | boş | Yalnızca `DATA_SOURCE=api` iken kullanılır. |
+| `API_URL` | URL | `http://localhost:8000` | Backend adresi. |
+| `MOCK_PDF_DIR` | klasör | `../data/raw` | Mock `pdf` özelliği için KAP PDF'lerinin klasörü (`<klasör>/<KOD>/<dosya adı>`). |
+
+Mock veriler `frontend/src/lib/mock/data/` altındadır. Bilinmeyen bir değer sayfada değişkeni ve
+değeri adıyla gösteren bir hata verir. Mock kullanan özellikler başlıkta `MOCK: ...` rozetiyle görünür.
+
+```bash
+# Hepsi mock (backend gerekmez)
+cd frontend
+cp .env.example .env.local     # DATA_SOURCE=mock
+npm run dev
+
+# Gerçek veri; henüz uç noktası olmayan özellikler mock
+DATA_SOURCE=api MOCK_FEATURES=pdf,corrections,exposure API_URL=http://localhost:8000 npm run dev
+```
+
+`docker compose` varsayılan olarak `DATA_SOURCE=api` ve `MOCK_FEATURES=pdf,corrections,exposure`
+kullanır. Bir uç nokta backend'e eklenince o özelliği listeden çıkarın. Compose, mock `pdf` özelliği
+için `./data/raw` klasörünü `web` konteynerine salt-okunur bağlar (`MOCK_PDF_DIR=/data/raw`).
+Haftalık raporlar (`<KOD>/haftalik/`) bu yolla bulunmaz; demo için aylık raporları kullanın.
+
+Mevcut uç noktaların TypeScript tipleri backend'in OpenAPI dokümanından üretilir
+(`frontend/src/lib/api/schema.d.ts`). Backend API'si değişince yeniden üretin:
+
+```bash
+cd backend
+uv run python -c "import json; from app.main import app; print(json.dumps(app.openapi(), indent=2))" > ../frontend/src/lib/api/openapi.json
+cd ../frontend
+npm run gen:api
+```
+
+Henüz backend'de olmayan uç noktaların (PDF, düzeltmeler, maruziyet) geçici tipleri
+`frontend/src/lib/api/provisional.ts` içindedir.
+
 ## Çalışma kuralları
 
 - `main`'e doğrudan push yok. Branch: `feat/...`, `fix/...`. Commit: `feat:`, `fix:`, `test:` önekli.

@@ -107,6 +107,13 @@ services:
     restart: unless-stopped
     environment:
       API_URL: http://api:8000
+      DATA_SOURCE: ${DATA_SOURCE:-api}
+      MOCK_FEATURES: ${MOCK_FEATURES:-pdf,corrections,exposure}
+      # The mock pdf feature reads <MOCK_PDF_DIR>/<CODE>/<original_filename>; the KAP PDFs live
+      # in the repo (decision 0007), so mount them read-only instead of baking them into the image.
+      MOCK_PDF_DIR: /data/raw
+    volumes:
+      - ./data/raw:/data/raw:ro
     depends_on:
       api:
         condition: service_healthy
@@ -117,7 +124,7 @@ services:
         - CMD
         - node
         - -e
-        - "fetch('http://localhost:3000').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+        - "fetch('http://localhost:3000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
       interval: 5s
       timeout: 3s
       retries: 10

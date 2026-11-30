@@ -1,0 +1,23 @@
+{
+  "items": [
+    {
+      "id": 2,
+      "sha256": "67dba82c6c404faecd100d3fa715ea4b18d9ec147fd08a3698ed03b37769ab6b",
+      "original_filename": "TPC_2026-09.pdf",
+      "size_bytes": 77345,
+      "storage_key": "pdfs/67dba82c6c404faecd100d3fa715ea4b18d9ec147fd08a3698ed03b37769ab6b.pdf",
+      "created_at": "2026-11-29T09:58:19"
+    },
+    {
+      "id": 1,
+      "sha256": "60185d8b4c490d231133a0360b40d7bc7811a905aa7883e5f913a786ca7db7f7",
+      "original_filename": "IRF_2026-09.pdf",
+      "size_bytes": 83406,
+      "storage_key": "pdfs/60185d8b4c490d231133a0360b40d7bc7811a905aa7883e5f913a786ca7db7f7.pdf",
+      "created_at": "2026-11-29T09:58:18"
+    }
+  ],
+  "total": 2,
+  "limit": 50,
+  "offset": 0
+}
