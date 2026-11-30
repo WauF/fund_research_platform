@@ -84,7 +84,9 @@ def _ftd_reply() -> dict:
     FTD is the last number of each quote; the VİOP collateral row prints no FTD, so its weight is
     empty, the case from the review.
     """
-    recording = json.loads((RECORDED / "IRF_2026-09__claude-opus-5-5.json").read_text("utf-8"))
+    recording = json.loads(
+        (RECORDED / "IRF_2026-09__manual_claude-opus-5-5.json").read_text("utf-8")
+    )
     reply = json.loads(recording["reply"])
     for row in reply["rows"]:
         row["weight_basis"] = "total"

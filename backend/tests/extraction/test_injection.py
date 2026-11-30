@@ -16,7 +16,7 @@ from tests.extraction.test_baseline import IRF_META
 
 ROOT = Path(__file__).parents[3]
 PDF = ROOT / "data" / "raw" / "_test" / "IRF_2026-09_injection.pdf"
-RECORDING = Path(__file__).parents[1] / "recorded" / "IRF_2026-09__claude-opus-5-5.json"
+RECORDING = Path(__file__).parents[1] / "recorded" / "IRF_2026-09__manual_claude-opus-5-5.json"
 
 
 @pytest.fixture(scope="module")

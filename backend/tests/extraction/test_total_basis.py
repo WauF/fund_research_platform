@@ -16,7 +16,7 @@ from exposure.lookthrough import look_through
 from extraction.baseline import parse_report
 from extraction.baseline import to_total_basis as baseline_total
 from extraction.ingest import ingest_llm
-from extraction.weights import to_total_basis
+from extraction.weights import infer_basis, to_total_basis
 from schemas.holding import AssetType, Holding, Status, WeightBasis
 from scripts.llm_manual import replay
 from storage.documents import add_document
@@ -24,7 +24,7 @@ from storage.extractions import list_holdings
 from tests.extraction.test_baseline import IRF_META, IRF_PAGES
 from tests.extraction.test_boundaries import _raw
 
-RECORDING = Path(__file__).parents[1] / "recorded" / "IRF_2026-09__claude-opus-5-5.json"
+RECORDING = Path(__file__).parents[1] / "recorded" / "IRF_2026-09__manual_claude-opus-5-5.json"
 
 
 def recording(**row_changes) -> dict:
@@ -60,7 +60,7 @@ def test_llm_run_saved_on_total_basis(session, document):
     run = save(session, document, recording())
 
     assert run.status is Status.OK, run.issues
-    assert (run.model, run.prompt_version) == ("claude-opus-5-5", "2026-10-31.1")
+    assert (run.model, run.prompt_version) == ("manual/claude-opus-5-5", "2026-10-31.1")
     assert json.loads(run.raw_output)["number_format"] == "tr"
     rows = list_holdings(session, run.id)
     assert len(rows) == 23
@@ -104,7 +104,8 @@ def test_mixed_bases_in_one_reply_end_up_total(session, document):
 
 
 def test_unknown_basis_is_saved_but_kept_out_of_look_through(session, document):
-    rec = recording(**{"0": {"weight_basis": "unknown"}})
+    # 5,00 is neither value / portfolio value nor value / total value: the basis stays unknown.
+    rec = recording(**{"0": {"weight_basis": "unknown", "weight_text": "5,00"}})
     run = save(session, document, rec)
     assert run.status is Status.NEEDS_REVIEW
     assert "weight_basis_unknown" in [i["code"] for i in run.issues]
@@ -139,3 +140,45 @@ def test_derivative_weight_is_scaled_not_derived_from_its_value():
     )
     [row] = to_total_basis([future], check.summary)
     assert row.weight == Decimal("0.0009")  # 0.0010 x 332.870.561,22 / 378.395.976,36
+
+
+# --- weights.infer_basis: other templates print one "Oran (%)" column without naming its base ---
+
+
+def unknown(holdings):
+    return [h.model_copy(update={"weight_basis": WeightBasis.UNKNOWN}) for h in holdings]
+
+
+def test_unknown_basis_is_inferred_from_the_printed_weights():
+    _, check = replay(recording())  # IRF's weights are FPD
+    rows = infer_basis(unknown(check.holdings), check.summary)
+    assert {h.weight_basis for h in rows} == {WeightBasis.PORTFOLIO}
+
+
+def test_ftd_weights_are_recognised_as_total():
+    _, check = replay(recording())
+    s = check.summary
+    as_ftd = [
+        h.model_copy(update={"weight": (h.value / s.total_value).quantize(Decimal("0.0001"))})
+        for h in unknown(check.holdings)
+    ]
+    assert {h.weight_basis for h in infer_basis(as_ftd, s)} == {WeightBasis.TOTAL}
+
+
+def test_weights_that_fit_no_base_stay_unknown():
+    _, check = replay(recording())
+    scrambled = [h.model_copy(update={"weight": Decimal("0.05")}) for h in unknown(check.holdings)]
+    assert {h.weight_basis for h in infer_basis(scrambled, check.summary)} == {WeightBasis.UNKNOWN}
+
+
+def test_a_stated_basis_is_never_changed():
+    _, check = replay(recording())
+    assert infer_basis(check.holdings, check.summary) == check.holdings
+
+
+def test_whole_reply_with_unknown_basis_reaches_look_through(session, document):
+    # What a model must answer for a template that does not name the column's base.
+    rec = recording(**{str(i): {"weight_basis": "unknown"} for i in range(23)})
+    run = save(session, document, rec)
+    assert run.status is Status.OK
+    assert {h.weight_basis for h in list_holdings(session, run.id)} == {WeightBasis.TOTAL}

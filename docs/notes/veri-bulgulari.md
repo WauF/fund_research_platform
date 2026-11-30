@@ -24,7 +24,7 @@ bir bulgu çıktığında, düzeltmesiyle aynı PR'da §5'e kanıtı ve tarihiyl
 
 1. KAP'ta IRF'nin haftalık dışında ayrı bir **aylık** Eylül 2026 raporu var mı? ([0004](../decisions/0004-referans-tarih.md))
 2. Look-through kesme eşiğinin değeri ([0002](../decisions/0002-look-through-kesme-esigi.md); öneri %0,05).
-3. Tek oran veren raporlarda (EIB, PGD, SUA ve Ziraat formatı) oran FPD'ye mi FTD'ye mi göre?
+3. ~~Tek oran veren raporlarda (EIB, PGD, SUA ve Ziraat formatı) oran FPD'ye mi FTD'ye mi göre?~~ Kapandı (29.11): baktığımız dört raporda (EIB, SUA, ZBJ, GPZ) FPD; taban artık koddan çıkarılıyor, [0013](../decisions/0013-tek-oranli-raporlarda-agirlik-tabani.md).
 4. FGS'nin haftalık raporu hangi haftaya ait? (PDF 01.10'da üretilmiş, başlıkta tarih yok.)
 5. Hâlâ bekleyen ekip kararları: LLM erişimi (API mi, danışmanın GPU'su mu), 4. fon (GTM mi HIH mi).
    *(24.11: LLM kararı hâlâ açık; ara çözüm olarak model elle çalıştırılıyor, bkz. §5.6.)*

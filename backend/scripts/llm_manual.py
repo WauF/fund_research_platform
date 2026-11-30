@@ -9,7 +9,10 @@ Run from backend/:
     uv run python -m scripts.llm_manual request IRF
         -> evaluations/results/manual/IRF/{system.txt, user.txt, schema.json}
     uv run python -m scripts.llm_manual record IRF reply.json --model claude-opus-5-5 --note "..."
-        -> tests/recorded/IRF_2026-09__claude-opus-5-5.json, then prints the validation result
+        -> tests/recorded/IRF_2026-09__manual_claude-opus-5-5.json, then prints the validation
+        result
+    The model is stored as "manual/<model>": a run answered by hand must never look like an API run
+    in the database or on the review screen (review on #34).
 """
 
 from __future__ import annotations
@@ -103,6 +106,7 @@ def record(fund_code: str, reply_path: Path, model: str, note: str) -> Path:
         raise SystemExit(f"{pdf} does not match its sha256 in corpus.csv")
     pages = extract_pages(pdf)
     reply = reply_path.read_text(encoding="utf-8")
+    model = model if model.startswith("manual/") else f"manual/{model}"
     recording = make_recording(row, pages, reply, model, note)
     out = RECORDED / f"{fund_code}_{row['period_start'][:7]}__{model.replace('/', '_')}.json"
     out.write_text(json.dumps(recording, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
