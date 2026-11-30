@@ -7,8 +7,9 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy.orm import Session, sessionmaker
 
-from schemas.holding import AssetType, Holding, ReportKind, WeightBasis
-from storage import documents, extractions
+from schemas.holding import AssetType, Holding, ReportKind, Status, WeightBasis
+from storage import corrections, documents, extractions
+from storage.models import CorrectionField
 
 
 def _document(session: Session, code: str, marker: str) -> int:
@@ -291,3 +292,55 @@ def test_only_successful_runs_are_used_and_missing_root_is_404(client, session) 
     missing = client.get("/funds/FX/exposure")
     assert missing.status_code == 404
     assert "başarılı extraction run" in missing.json()["detail"]
+
+
+def test_review_resolution_makes_a_flagged_run_available_to_exposure(client, session) -> None:
+    run = _save(
+        session,
+        "FX",
+        date(2026, 9, 30),
+        [{"name": "Çözülen varlık", "asset_type": AssetType.OTHER, "weight": "1"}],
+        "j",
+        issues=[{"code": "fixture", "message": "review", "row_no": None}],
+    )
+
+    assert client.get("/funds/FX/exposure").status_code == 404
+    corrections.add_resolution(
+        session,
+        run,
+        None,
+        note="Rapor incelendi ve doğrulandı",
+        created_by="Akif",
+    )
+
+    response = client.get("/funds/FX/exposure")
+    assert response.status_code == 200
+    assert response.json()["exposures"][0]["key"] == "NAME:ÇÖZÜLEN VARLIK"
+    session.expire_all()
+    assert run.status is Status.NEEDS_REVIEW
+
+
+def test_exposure_uses_corrected_weight_without_changing_raw_row(client, session) -> None:
+    run = _save(
+        session,
+        "FY",
+        date(2026, 9, 30),
+        [{"name": "Düzeltilen varlık", "asset_type": AssetType.OTHER, "weight": "0.8"}],
+        "k",
+        issues=[{"code": "fixture", "message": "review", "row_no": 1}],
+    )
+    corrections.add_correction(
+        session,
+        run,
+        1,
+        CorrectionField.WEIGHT,
+        "0.25",
+        note="KAP raporundaki doğru FTD payı",
+        created_by="Akif",
+    )
+
+    response = client.get("/funds/FY/exposure")
+    assert response.status_code == 200
+    assert response.json()["exposures"][0]["weight"] == pytest.approx(0.25)
+    session.expire_all()
+    assert run.holdings[0].weight == Decimal("0.8")

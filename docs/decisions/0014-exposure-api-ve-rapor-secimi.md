@@ -13,9 +13,11 @@ cevabında bekliyor.
 
 ## Karar
 
-- Kök fon için en yeni `ok` run'ın raporu kullanılır. `needs_review` run'lar hesaplamaya girmez.
+- Kök fon için inceleme sonrası etkin durumu `ok` olan en yeni run'ın raporu kullanılır (#41).
+  Düzeltmeler `storage.corrections.effective_run(run).holdings` üzerinden sayılara uygulanır;
+  ham extraction satırları değiştirilmez.
 - Kökün `period_end` değeri referans tarihtir. Her açılan alt fon için bu tarihe mutlak gün farkı
-  en küçük olan `ok` rapor seçilir; eşitlikte daha yeni dönem ve daha yeni run kazanır.
+  en küçük olan etkin `ok` rapor seçilir; eşitlikte daha yeni dönem ve daha yeni run kazanır.
 - Raporu olmayan alt fon grafta `unresolved` kalır; sessizce düşürülmez.
 - `GET /funds/{fund_code}/exposure` recursive sonucu, katkı yollarını, girdileri, unresolved/cutoff
   dağılımını, grafı ve veri kalitesi alanlarını döndürür.

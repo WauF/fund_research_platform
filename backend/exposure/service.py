@@ -8,10 +8,11 @@ from uuid import UUID
 
 import networkx as nx
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from exposure.graph import build_graph
 from schemas.holding import FUND_LIKE, Holding, Status
+from storage import corrections
 from storage.models import ExtractionRun, HoldingRow
 
 
@@ -41,20 +42,25 @@ class ExposureGraphInput:
 
 
 def _reports_for_fund(session: Session, fund_code: str) -> list[SelectedReport]:
-    """Fonun bütün başarılı run'larını, her run'ın satırlarıyla birlikte getir."""
+    """Fonun inceleme sonrası başarılı run'larını etkin satırlarıyla getir."""
     query = (
-        select(ExtractionRun, HoldingRow)
+        select(ExtractionRun)
         .join(HoldingRow, HoldingRow.extraction_run_id == ExtractionRun.id)
-        .where(ExtractionRun.status == Status.OK, HoldingRow.fund_code == fund_code)
-        .order_by(ExtractionRun.created_at.desc(), HoldingRow.row_no)
+        .where(HoldingRow.fund_code == fund_code)
+        .options(
+            selectinload(ExtractionRun.holdings),
+            selectinload(ExtractionRun.summary),
+            selectinload(ExtractionRun.corrections),
+        )
+        .order_by(ExtractionRun.created_at.desc())
     )
-    grouped: dict[UUID, tuple[ExtractionRun, list[HoldingRow]]] = {}
-    for run, row in session.execute(query):
-        grouped.setdefault(run.id, (run, []))[1].append(row)
 
     reports = []
-    for run, rows in grouped.values():
-        holdings = tuple(Holding.model_validate(row, from_attributes=True) for row in rows)
+    for run in session.scalars(query).unique():
+        if corrections.effective_status(run) is not Status.OK:
+            continue
+        view = corrections.effective_run(run)
+        holdings = tuple(row for row in view.holdings if row.fund_code == fund_code)
         if not holdings:
             continue
         period_end = holdings[0].period_end
@@ -97,9 +103,9 @@ def _closest(reports: list[SelectedReport], reference_date: date) -> SelectedRep
 def build_fund_graph(session: Session, fund_code: str) -> ExposureGraphInput:
     """Kök ve erişilen alt fonlar için doğru raporları seçip tek graf kur.
 
-    Kökün en yeni başarılı raporu referans alınır. Her alt fonda bu tarihe en yakın başarılı
-    rapor seçilir; raporu olmayan fon grafta unresolved olarak kalır. Aynı fon için hiçbir zaman
-    iki run birleştirilmez, dolayısıyla ağırlıklar yanlışlıkla ikiye katlanmaz.
+    Kökün inceleme sonrası en yeni başarılı raporu referans alınır. Her alt fonda bu tarihe en
+    yakın etkin başarılı rapor seçilir; raporu olmayan fon grafta unresolved olarak kalır. Aynı
+    fon için hiçbir zaman iki run birleştirilmez; böylece ağırlıklar yanlışlıkla ikiye katlanmaz.
     """
     code = fund_code.strip().upper()
     cache: dict[str, list[SelectedReport]] = {}
