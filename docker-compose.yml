@@ -5,8 +5,9 @@
 # Every port is bound to 127.0.0.1 only. On the VPS, Docker-published ports bypass the host
 # firewall, so nothing here may listen publicly; a reverse proxy in front exposes web/api.
 #
-# APP_VERSION picks the image tag (default "dev" = built locally). Deploy/rollback later is
-# `APP_VERSION=v0.1.0 docker compose up -d` against images from ghcr.io.
+# APP_VERSION picks the image tag (default "dev" = built locally). Deploy and rollback of a
+# released version (images from ghcr.io) go through .github/workflows/deploy.yml, which runs this
+# file with deploy/compose.test.yml as the isolated test instance.
 name: fund-platform
 
 services:

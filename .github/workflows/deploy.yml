@@ -1,0 +1,182 @@
+# Deploys one released version to an isolated test instance and checks that it runs (C4b in #39).
+# Rollback is the same workflow with the previous version: same steps, same checks.
+#
+#   Actions -> Deploy -> Run workflow: version v0.1.1, instance runner|team-laptop
+#
+# The version's images come from GHCR (release.yml), never built here, so what runs is exactly
+# what was released. The compose file, the corpus and the loader come from the same version's
+# commit, so an older version is deployed with its own wiring. deploy/ (the test-instance
+# override and the smoke test) comes from the workflow's own commit.
+#
+# Instances:
+#   runner       a fresh GitHub runner: deploy, load the corpus, smoke test, tear down. Proves the
+#                version deploys and runs; nothing stays up afterwards.
+#   team-laptop  a self-hosted runner with the labels self-hosted + fund-test (needs Docker, jq,
+#                gh). The instance stays up at http://127.0.0.1:13000 and keeps its data between
+#                deploys, so a rollback there replaces a running version, as in the demo (D1).
+# Both run the stack as compose project "fund-test" on their own ports (deploy/compose.test.yml),
+# apart from any development stack on the same machine.
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to deploy: a release tag (v0.1.0) or an image of main (sha-1a2b3c4)"
+        required: true
+        type: string
+      instance:
+        description: "Where: a fresh GitHub runner, or the team laptop's persistent test instance"
+        required: true
+        type: choice
+        options: [runner, team-laptop]
+        default: runner
+
+permissions:
+  contents: read
+  packages: read
+  checks: read
+
+# One deploy per instance at a time; a second one waits instead of interleaving with the first.
+concurrency:
+  group: deploy-${{ inputs.instance }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: deploy ${{ inputs.version }} (${{ inputs.instance }})
+    runs-on: ${{ inputs.instance == 'team-laptop' && fromJSON('["self-hosted", "fund-test"]') || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ inputs.version }}
+      APP_VERSION: ${{ inputs.version }}
+      IMAGES: ghcr.io/${{ github.repository }}
+      COMPOSE: docker compose -p fund-test -f target/docker-compose.yml -f tools/deploy/compose.test.yml
+    steps:
+      - name: Check the version
+        run: |
+          if [[ ! "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && ! "$VERSION" =~ ^sha-[0-9a-f]{7}$ ]]; then
+            echo "::error::version must be vX.Y.Z or sha-<7 hex>, got '$VERSION'"
+            exit 1
+          fi
+          # bash 3 on a macOS laptop has no ${x,,}: lower-case with tr.
+          echo "IMAGES=$(echo "$IMAGES" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_ENV"
+
+      - name: Find the version's commit
+        id: commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ref="${VERSION#sha-}"
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$ref" --jq .sha)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          # Only a version CI passed is deployed: all five required checks green on its commit.
+          # (release.yml waits for CI on main, but a tag or a manual release does not.)
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs?per_page=100" --jq '
+            [.check_runs[]
+             | select(.name | test("^(backend|backend-postgres|frontend|docker|hygiene)$"))
+             | select(.conclusion == "success") | .name] | unique | length')
+          if [ "$passed" != 5 ]; then
+            echo "::error::CI did not pass on $sha ($passed of 5 required checks green): not deploying $VERSION"
+            exit 1
+          fi
+          echo "Deploying $VERSION (commit $sha)" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/checkout@v7
+        with:
+          path: tools
+          sparse-checkout: deploy
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.commit.outputs.sha }}
+          path: target
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check the images exist
+        run: |
+          for image in api web; do
+            docker manifest inspect "$IMAGES/$image:$VERSION" > /dev/null \
+              || { echo "::error::$IMAGES/$image:$VERSION is not in GHCR (see release.yml)"; exit 1; }
+          done
+
+      # Dummy credentials from the version's .env.example: every port is on 127.0.0.1 only. On the
+      # persistent instance the kept database was created with the first deploy's password, so a
+      # version whose .env.example changes POSTGRES_PASSWORD can't log in to it: keep the
+      # placeholder stable, or reset the instance (docker compose -p fund-test down -v) then.
+      - name: Prepare the instance
+        run: cp target/.env.example target/.env
+
+      # Only on a persistent instance: if the database is on a migration the version doesn't
+      # know (a rollback across a schema change), the running version downgrades it first, with
+      # its own downgrade(). That can drop data, as each downgrade's DATA LOSS note says.
+      - name: Downgrade the schema for a rollback
+        if: inputs.instance == 'team-laptop'
+        run: |
+          running=$(curl -fsS http://127.0.0.1:18000/health | jq -r .version) || {
+            echo "No version is running: nothing to downgrade."; exit 0; }
+          db=$($COMPOSE exec -T postgres sh -c \
+            'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "select version_num from alembic_version"')
+          target=$(docker run --rm "$IMAGES/api:$VERSION" alembic heads | awk '{print $1}')
+          if docker run --rm "$IMAGES/api:$VERSION" alembic history | grep -Eq "(^| )$db( |,|$)"; then
+            echo "Running $running, database at $db: $VERSION knows it (head $target)."
+          else
+            echo "::warning::Database at $db, unknown to $VERSION: downgrading to $target with $running."
+            APP_VERSION="$running" $COMPOSE run --rm --no-deps migrate alembic downgrade "$target"
+          fi
+
+      - name: Start the version
+        run: |
+          $COMPOSE pull migrate api web
+          $COMPOSE up -d --no-build --wait --wait-timeout 300
+
+      - uses: astral-sh/setup-uv@v10.2.0
+        with:
+          working-directory: target/backend
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      # The corpus through the version's own loaders, as in CI. Loading again adds nothing, so
+      # a persistent instance keeps its data and its reviewers' decisions.
+      - name: Load the corpus
+        working-directory: target/backend
+        run: |
+          set -a; . ../.env; set +a
+          export POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=15432 S3_ENDPOINT_URL=http://127.0.0.1:18333
+          uv sync --locked
+          uv run python -m scripts.ingest_corpus | tee "$RUNNER_TEMP/ingest.txt"
+          if uv run python -m scripts.ingest_corpus --help | grep -q -- --llm; then
+            uv run python -m scripts.ingest_corpus --llm | tee -a "$RUNNER_TEMP/ingest.txt"
+          fi
+
+      - name: Smoke test
+        run: bash tools/deploy/smoke.sh "$VERSION" | tee "$RUNNER_TEMP/smoke.txt"
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### $VERSION on ${{ inputs.instance }}"
+            for image in api web; do
+              echo "- $image: \`$(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGES/$image:$VERSION" 2>/dev/null || echo "not pulled")\`"
+            done
+            echo "- mock features on screen: \`$($COMPOSE exec -T web printenv MOCK_FEATURES 2>/dev/null || echo "?")\`"
+            echo
+            echo '```'
+            tail -n 3 "$RUNNER_TEMP/ingest.txt" 2>/dev/null || true
+            cat "$RUNNER_TEMP/smoke.txt" 2>/dev/null || echo "smoke test did not run"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Logs on failure
+        if: failure() && hashFiles('target/docker-compose.yml') != ''
+        run: $COMPOSE ps -a && $COMPOSE logs --tail 200
+
+      - name: Tear down
+        if: always() && inputs.instance == 'runner' && hashFiles('target/docker-compose.yml') != ''
+        run: $COMPOSE down -v
