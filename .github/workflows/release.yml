@@ -2,19 +2,24 @@
 # starts a version from these images; docker-compose.yml already names them:
 #   ghcr.io/wauf/fund_research_platform/api:<tag>   ghcr.io/wauf/fund_research_platform/web:<tag>
 #
-# Tags:
-#   push to main      -> sha-<7-char commit>, main
-#   push of tag vX.Y.Z -> vX.Y.Z, sha-<7-char commit>
-# A version tag is only ever made from a commit on main that CI already checked. The image's own
-# version (BUILD_VERSION, reported by GET /health) is vX.Y.Z for a tag and sha-<commit> otherwise.
+# When:
+#   CI passed on a push to main -> sha-<7-char commit>, and main if that commit is still main's head
+#   push of tag vX.Y.Z           -> vX.Y.Z, sha-<7-char commit>
+# A main build waits for CI (workflow_run), so a commit that fails CI never gets an image and C4b
+# only ever deploys a checked build. A version tag is only ever made from a commit on main that CI
+# already checked. The image's own version (BUILD_VERSION, reported by GET /health) is vX.Y.Z for a
+# tag and sha-<commit> otherwise.
 #
 # Both images are multi-arch: amd64 (GitHub runners, CI) and arm64 (Apple Silicon laptops, the
 # Oracle Ampere VM), as backend/Dockerfile says.
 name: Release images
 
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
+  push:
     tags: ["v*"]
   workflow_dispatch:
 
@@ -30,8 +35,16 @@ concurrency:
 jobs:
   image:
     name: image (${{ matrix.image }})
+    # From workflow_run: only a CI run on a push to main that passed (not a PR from a fork's main).
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    env:
+      # workflow_run runs on main's latest commit; build the one CI checked instead.
+      COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
     strategy:
       fail-fast: false
       matrix:
@@ -42,17 +55,28 @@ jobs:
             context: frontend
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT }}
 
       - name: Version and tags
         id: version
         env:
           IMAGE: ghcr.io/${{ github.repository }}/${{ matrix.image }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           image=$(echo "$IMAGE" | tr '[:upper:]' '[:lower:]')
-          sha="sha-${GITHUB_SHA::7}"
+          sha="sha-${COMMIT::7}"
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             version="$GITHUB_REF_NAME"
             tags="$image:$version,$image:$sha"
+          elif [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+            version="$sha"
+            tags="$image:$sha"
+            # CI runs can finish out of order: only main's current head moves the main tag.
+            head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+            if [[ "$head" == "$COMMIT" ]]; then
+              tags="$tags,$image:main"
+            fi
           else
             version="$sha"
             tags="$image:$sha,$image:${GITHUB_REF_NAME//\//-}"
@@ -80,13 +104,14 @@ jobs:
           build-args: BUILD_VERSION=${{ steps.version.outputs.version }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.revision=${{ env.COMMIT }}
             org.opencontainers.image.version=${{ steps.version.outputs.version }}
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
 
-      # The pushed image must start and report the version it was built as (api only: web has no
-      # version endpoint and needs the api to start).
+      # The pushed image must start with its own command and answer GET /health with the version it
+      # was built as: a broken entrypoint, a missing dependency or a crash on startup fails here.
+      # /health needs no database. api only: web has no version endpoint and needs the api to start.
       - name: Check the pushed image
         if: matrix.image == 'api'
         env:
@@ -94,6 +119,12 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           image="${TAG%%,*}"
-          docker run --rm --platform linux/amd64 "$image" \
-            python -c "from app.config import get_settings; print(get_settings().build_version)" \
-            | tee /dev/stderr | grep -qx "$VERSION"
+          docker run -d --name api --platform linux/amd64 -p 8000:8000 "$image"
+          body=""
+          for _ in $(seq 30); do
+            body=$(curl -fsS localhost:8000/health) && break
+            sleep 1
+          done
+          docker logs api
+          echo "GET /health: $body"
+          test "$(jq -r .version <<< "$body")" = "$VERSION"
