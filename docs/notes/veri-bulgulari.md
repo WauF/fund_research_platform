@@ -263,6 +263,9 @@ taranmış) açıkça "desteklenmiyor" olarak reddediliyor. LLM çıkarımı bu 
 19. **Aynı nakit iki yerde (30.11, NLK).** NLK EUR nakdini (1.000.303.199,77 TL) portföy tablosunda
     listeliyor ama tablonun kendi toplamına değil HAZIR DEĞERLER'e sayıyor: satırlar toplamı %20 aşar.
     Satır silinmez; doğrulama işaretler, insan karar verir.
+    *(1.12, inceleme ekranından karar:)* satır sıfırlanmadı, rapor düzeyinde notla çözüldü. EUR nakit
+    NLK'nin gerçek maruziyeti (FTD'nin %16,79'u); sıfırlamak onu look-through'dan düşürürdü. Satır
+    hariç toplam FPD'den yalnızca %0,06 farklı, yani fazlalık tam bu çift sayım.
 20. **PDF metni sütunları yapıştırabilir; bazı satırlar oran basmaz (30.11, GPB, GTM).** GPB'de
     `15,439,556.31100.00%`: değer alıntıda ayrı sayı değil (`value_not_in_quote`). GTM'de bir MPARK lotu
     hiç oran basmıyor: taban bilinmediği için türetilmez, satır raporlanır.
@@ -280,3 +283,9 @@ taranmış) açıkça "desteklenmiyor" olarak reddediliyor. LLM çıkarımı bu 
     karışıklığını her zaman yakalamaz (`test_check_digit_does_not_catch_ocr_o_zero_swap` O/0 için aynısını
     gösteriyor). OCR'lı raporlarda ISIN'ler PDF görüntüsüyle karşılaştırılır; düzeltme inceleme ekranından,
     notla yapılır.
+    *(1.12, inceleme ekranından:)* NJR'nin iki ISIN'i sayfa görüntüsüyle karşılaştırılıp düzeltildi
+    (satır 37 `TRT131032T13`, satır 39 `TRD190728T16`). Satır 37 işaretli değildi. Nasıl bulundu: NJR ve
+    NLK'nin 69 ISIN'i aynı sayfaların 200 ve 400 dpi'lık iki ayrı okumasıyla karşılaştırıldı (300 dpi'lık
+    yeniden okuma aynı hatayı tekrarlar, işe yaramaz); ayrışan 4 satır (NJR 31, 37, 39, 40) görüntüden
+    okundu, 2'si yanlıştı. NLK'de ayrışma yok. Bir satırdaki düzeltme o satırı incelenmiş sayar; ayrıca
+    not yazarak çözmek gerekmez.
