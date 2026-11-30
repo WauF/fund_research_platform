@@ -1,6 +1,5 @@
 # Each path lists its owner + their assigned reviewer (see docs/plans/sprint1.md §2).
 # With "Require review from Code Owners" on, the author's PR needs the *other* owner's approval.
-# TODO: replace placeholders with real GitHub usernames.
 
 # Default: anyone on the team
 *                       @WauF @Pikseel @Nlbnt03
