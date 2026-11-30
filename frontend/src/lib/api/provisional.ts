@@ -1,7 +1,6 @@
 // Provisional: replace with generated types when the endpoint exists (SPEC-0004, REQ-14).
 //
 // Contracts of endpoints that the backend does not have yet:
-//   GET  /documents/{id}/pdf                                      (REQ-10)
 //   GET  /documents/{id}/runs/{run_id}/corrections                (REQ-11)
 //   POST /documents/{id}/runs/{run_id}/holdings/{row_no}/corrections
 //   GET  /funds/{fund_code}/exposure?include_graph=true|false     (REQ-12, SPEC-0003 §5.2)

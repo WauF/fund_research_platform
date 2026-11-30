@@ -69,7 +69,7 @@ export async function getHoldings(documentId: number, query: HoldingsQuery = {})
   return (await source("holdings")).getHoldings(documentId, query);
 }
 
-// --- pdf (provisional, REQ-10) ---
+// --- pdf (REQ-10) ---
 
 export async function getPdf(documentId: number): Promise<Result<PdfFile>> {
   if (!(await usesMock("pdf"))) return api.getPdf(documentId);

@@ -1,17 +1,20 @@
-"""Document API: upload (SHA-256 de-duplication), listing and lookup."""
+"""Document API: upload (SHA-256 de-duplication), listing, lookup and the stored PDF."""
 
 import hashlib
+from collections.abc import Iterator
 from datetime import datetime
 from typing import Annotated, BinaryIO
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, UploadFile, status
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
 from storage import documents
 from storage.db import get_session
-from storage.objects import ObjectStore, get_object_store
+from storage.objects import MissingObject, ObjectStore, get_object_store
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -68,6 +71,62 @@ def get_document(
     if document is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"document {document_id} not found")
     return DocumentOut.model_validate(document)
+
+
+@router.get(
+    "/{document_id}/pdf",
+    response_class=StreamingResponse,
+    responses={
+        status.HTTP_200_OK: {"content": {"application/pdf": {}}, "description": "The PDF"},
+        status.HTTP_404_NOT_FOUND: {"description": "No such document"},
+    },
+)
+def get_pdf(
+    document_id: int,
+    session: Annotated[Session, Depends(get_session)],
+    store: Annotated[ObjectStore, Depends(get_object_store)],
+) -> StreamingResponse:
+    """The document's PDF, streamed from object storage, for the review screen (REQ-10).
+
+    A file in the KAP wrapper is served without it (decision 0011): the stored object stays as
+    uploaded, so its hash still matches data/corpus.csv, but a client gets a strict PDF and does
+    not have to rely on a reader skipping 27 bytes of Java serialization.
+    """
+    document = documents.get_document(session, document_id)
+    if document is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"document {document_id} not found")
+    try:
+        body, size = store.open(document.storage_key)
+    except MissingObject:
+        # The row exists but the file does not: a storage fault, not a missing document.
+        raise HTTPException(
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+            f"the PDF of document {document_id} is missing from object storage",
+        ) from None
+    # Upload only stores a plain PDF or a whole wrapper around one, so the header is enough here.
+    head = body.read(KAP_WRAPPER_SIZE)
+    if head.startswith(KAP_WRAPPER_HEADER):
+        head, size = b"", size - KAP_WRAPPER_SIZE
+
+    def chunks() -> Iterator[bytes]:
+        try:
+            if head:
+                yield head
+            yield from body.iter_chunks(CHUNK_SIZE)
+        finally:
+            body.close()
+
+    name = quote(document.original_filename)
+    return StreamingResponse(
+        chunks(),
+        media_type="application/pdf",
+        headers={
+            "Content-Length": str(size),
+            "Content-Disposition": (
+                f"inline; filename=\"document-{document_id}.pdf\"; filename*=UTF-8''{name}"
+            ),
+        },
+    )
 
 
 def not_a_pdf() -> HTTPException:

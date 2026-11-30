@@ -54,3 +54,5 @@ kendisinden hesaplanıyor. Düz PDF'ler önceki gibi çalışıyor.
   sabiti corpus'taki gerçek bir dosyayla karşılaştırıyor.
 - PDF'i sunacak bir uç nokta yazılırsa, istemciler katı bir PDF bekliyorsa sarmal sunum
   sırasında soyulabilir (ilk 27 bayt atlanır). Saklanan dosya değişmez.
+- `GET /documents/{id}/pdf` (C6) sarmalı sunarken soyuyor: istemci her zaman `%PDF-` ile
+  başlayan katı bir PDF alıyor. S3'teki nesne ve SHA-256 değişmiyor.
