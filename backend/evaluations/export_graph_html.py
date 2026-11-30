@@ -49,15 +49,12 @@ def _visible_targets(
     effective: dict[str, float],
     top_n: int,
 ) -> tuple[list[str], list[str]]:
-    """Fon hedeflerini daima, toplam hedef sayısını mümkünse N ile sınırla."""
+    """En büyük N hedefi göster, kalanları sade görünüm için tek grupta topla."""
     targets = sorted(
         graph.successors(source),
         key=lambda target: (-abs(_edge_contribution(source, target, graph, effective)), target),
     )
-    funds = [target for target in targets if graph.nodes[target].get("kind") == "fund"]
-    leaves = [target for target in targets if graph.nodes[target].get("kind") != "fund"]
-    leaf_limit = max(0, top_n - len(funds))
-    return [*funds, *leaves[:leaf_limit]], leaves[leaf_limit:]
+    return targets[:top_n], targets[top_n:]
 
 
 def _angle_distance(first: float, second: float) -> float:
@@ -488,7 +485,11 @@ def prepare_graph_data(fixtures: list[dict[str, Any]]) -> dict[str, Any]:
                 and graph.out_degree(node) > 0,
                 "child_count": graph.out_degree(node),
                 "multi_path": len(node_contributions) > 1 or len(parents) > 1,
-                "full_name": str(first_row.get("name") or _short_name(node, rows, node_type)),
+                "full_name": (
+                    _short_name(node, rows, node_type)
+                    if node.startswith("FUND:")
+                    else str(first_row.get("name") or _short_name(node, rows, node_type))
+                ),
             }
         )
 
@@ -575,12 +576,16 @@ def prepare_graph_data(fixtures: list[dict[str, Any]]) -> dict[str, Any]:
                 "after_weight": after,
                 "change": after - before,
                 "status": (
-                    "Cutoff nedeniyle açılmadı"
-                    if node_id in result.cut_off
+                    "Rapor eksik; pay açılmadan korundu"
+                    if node_id in result.unresolved
                     else (
-                        "Alt fon yapraklarına dağıtıldı"
-                        if node_id in opened_funds and exposure is None
-                        else "Etkin yaprak exposure"
+                        "Cutoff nedeniyle açılmadı"
+                        if node_id in result.cut_off
+                        else (
+                            "Alt fon yapraklarına dağıtıldı"
+                            if node_id in opened_funds and exposure is None
+                            else "Nihai varlık payı"
+                        )
                     )
                 ),
                 "contributions": exposure["contributions"] if exposure else [],

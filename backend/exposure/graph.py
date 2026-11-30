@@ -44,6 +44,15 @@ def node_key(value: HoldingInput) -> str:
     return f"NAME:{name}"
 
 
+def _node_label(holding: Holding, target: str) -> str:
+    """Birleşen düğümlere tek bir satırı sahiplenmeyen, kararlı bir etiket ver."""
+    if target.startswith("CASH:"):
+        return f"Nakit ve mevduat ({holding.currency})"
+    if holding.asset_type is AssetType.BOND and holding.isin:
+        return holding.isin
+    return holding.name
+
+
 def build_graph(holdings: Sequence[HoldingInput]) -> nx.DiGraph:
     """Holding satırlarını doğrula ve kaynak fonlardan hedeflere ağırlıklı graf kur."""
     # Bütün girdileri graf mutasyonundan önce doğrula.
@@ -100,11 +109,12 @@ def build_graph(holdings: Sequence[HoldingInput]) -> nx.DiGraph:
         current_period = graph.nodes.get(source, {}).get("period_end")
         latest_period = max(filter(None, (current_period, period_end)), default=None)
         graph.add_node(source, kind="fund", period_end=latest_period)  # En yeni dönemi sakla.
-        graph.add_node(
-            target,
-            kind=target_kind,
-            label=holding.name,
-        )  # Hedef bilgisini ekle.
+        graph.add_node(target, kind=target_kind)  # Hedefin graf rolünü ekle.
+        target_data = graph.nodes[target]
+        target_data.setdefault("label", _node_label(holding, target))  # İlk kararlı etiketi koru.
+        target_data.setdefault("asset_type", holding.asset_type.value)  # API tür bilgisini taşır.
+        target_data.setdefault("isin", holding.isin)  # Kimlik bilgisini yaprakta sakla.
+        target_data.setdefault("currency", holding.currency)  # Para birimini istemciye hazırla.
 
         old_weight = graph.get_edge_data(source, target, {}).get("weight", 0.0)
         new_weight = old_weight + float(holding.weight)  # Decimal lot ağırlıklarını float topla.

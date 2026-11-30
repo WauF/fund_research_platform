@@ -1,0 +1,346 @@
+"""DB'deki başarılı extraction run'larından üretilen exposure HTTP API'si."""
+
+from datetime import date
+from decimal import Decimal
+from uuid import UUID, uuid4
+
+import pytest
+from sqlalchemy.orm import Session, sessionmaker
+
+from schemas.holding import AssetType, Holding, ReportKind, Status, WeightBasis
+from storage import corrections, documents, extractions
+from storage.models import CorrectionField
+
+
+def _document(session: Session, code: str, marker: str) -> int:
+    document, _ = documents.add_document(
+        session,
+        sha256=marker * 64,
+        original_filename=f"{code}_2026-09.pdf",
+        size_bytes=1,
+        storage_key=f"pdfs/{marker * 64}.pdf",
+    )
+    return document.id
+
+
+def _holding(
+    run_id: UUID,
+    fund_code: str,
+    period_end: date,
+    row_no: int,
+    name: str,
+    asset_type: AssetType,
+    weight: str,
+    *,
+    isin: str | None = None,
+    held_fund_code: str | None = None,
+    currency: str = "TRY",
+) -> Holding:
+    return Holding(
+        fund_code=fund_code,
+        period_start=period_end.replace(day=1),
+        period_end=period_end,
+        report_kind=ReportKind.MONTHLY,
+        page=1,
+        quote=f"{name} fixture satırı",
+        extraction_run_id=run_id,
+        row_no=row_no,
+        name=name,
+        asset_type=asset_type,
+        isin=isin,
+        held_fund_code=held_fund_code,
+        value=Decimal("1"),
+        currency=currency,
+        weight=Decimal(weight),
+        weight_basis=WeightBasis.TOTAL,
+    )
+
+
+def _save(
+    session: Session,
+    code: str,
+    period_end: date,
+    rows: list[dict],
+    marker: str,
+    *,
+    issues: list[dict] | None = None,
+):
+    run_id = uuid4()
+    holdings = [
+        _holding(run_id, code, period_end, row_no, **fields)
+        for row_no, fields in enumerate(rows, start=1)
+    ]
+    return extractions.save_extraction_run(
+        session,
+        run_id=run_id,
+        document_id=_document(session, code, marker),
+        model="baseline",
+        holdings=holdings,
+        summary=None,
+        issues=issues or [],
+    )
+
+
+@pytest.fixture
+def session(session_factory: sessionmaker[Session]):
+    with session_factory() as value:
+        yield value
+
+
+def _seed_three_funds(session: Session) -> None:
+    _save(
+        session,
+        "FA",
+        date(2026, 9, 30),
+        [
+            {
+                "name": "Fon B",
+                "asset_type": AssetType.FUND,
+                "held_fund_code": "FB",
+                "weight": "0.4",
+            },
+            {
+                "name": "ASELSAN",
+                "asset_type": AssetType.EQUITY,
+                "isin": "TRAASELS91H2",
+                "weight": "0.4",
+            },
+            {
+                "name": "A Bankası Vadeli Mevduat",
+                "asset_type": AssetType.DEPOSIT,
+                "weight": "0.1",
+            },
+            {
+                "name": "VİOP Nakit Teminatı",
+                "asset_type": AssetType.CASH,
+                "weight": "0.1",
+            },
+        ],
+        "a",
+    )
+    _save(
+        session,
+        "FB",
+        date(2026, 9, 29),
+        [
+            {
+                "name": "ASELSAN ELEKTRONİK",
+                "asset_type": AssetType.EQUITY,
+                "isin": "TRAASELS91H2",
+                "weight": "0.5",
+            },
+            {
+                "name": "Hazine ve Maliye Bakanlığı",
+                "asset_type": AssetType.BOND,
+                "isin": "TRT061228T16",
+                "weight": "0.5",
+            },
+        ],
+        "b",
+    )
+    _save(
+        session,
+        "FC",
+        date(2026, 9, 30),
+        [
+            {
+                "name": "ASELSAN",
+                "asset_type": AssetType.EQUITY,
+                "isin": "TRAASELS91H2",
+                "weight": "0.5",
+            },
+            {
+                "name": "C Bankası Vadeli Mevduat",
+                "asset_type": AssetType.DEPOSIT,
+                "weight": "0.5",
+            },
+        ],
+        "c",
+    )
+
+
+def test_exposure_api_opens_subfund_and_returns_analytics(client, session) -> None:
+    _seed_three_funds(session)
+
+    response = client.get(
+        "/funds/FA/exposure", params={"include_graph": True, "compare_with": "FC"}
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ready"
+    assert body["weight_basis"] == "total"
+    assert body["total"] == pytest.approx(1.0)
+    assert body["coverage"] == pytest.approx(1.0)
+    weights = {row["key"]: row["weight"] for row in body["exposures"]}
+    assert weights == pytest.approx(
+        {"ISIN:TRAASELS91H2": 0.6, "ISIN:TRT061228T16": 0.2, "CASH:TRY": 0.2}
+    )
+    labels = {row["key"]: row["label"] for row in body["exposures"]}
+    assert labels["CASH:TRY"] == "Nakit ve mevduat (TRY)"
+    assert labels["ISIN:TRT061228T16"] == "TRT061228T16"
+    assert [row["fund_code"] for row in body["inputs"]] == ["FA", "FB"]
+    assert body["analytics"]["method_comparison"]["matches"] is True
+    assert body["analytics"]["method_comparison"]["max_abs_difference"] <= 1e-9
+    assert body["analytics"]["hhi"] == pytest.approx(
+        {"direct": 0.36, "lookthrough": 0.44, "change": 0.08}
+    )
+    assert body["overlap"]["fund_code"] == "FC"
+    assert body["overlap"]["score"] == pytest.approx(0.7)
+    assert body["graph"]["nodes"]
+    assert body["graph"]["edges"]
+
+
+def test_subfund_report_closest_to_root_date_is_selected(client, session) -> None:
+    _save(
+        session,
+        "FA",
+        date(2026, 9, 30),
+        [
+            {
+                "name": "Fon B",
+                "asset_type": AssetType.FUND,
+                "held_fund_code": "FB",
+                "weight": "1",
+            }
+        ],
+        "d",
+    )
+    _save(
+        session,
+        "FB",
+        date(2026, 9, 1),
+        [
+            {
+                "name": "Eski varlık",
+                "asset_type": AssetType.OTHER,
+                "weight": "1",
+            }
+        ],
+        "e",
+    )
+    newest = _save(
+        session,
+        "FB",
+        date(2026, 10, 2),
+        [
+            {
+                "name": "Yakın varlık",
+                "asset_type": AssetType.OTHER,
+                "weight": "1",
+            }
+        ],
+        "f",
+    )
+
+    body = client.get("/funds/FA/exposure").json()
+
+    selected = next(row for row in body["inputs"] if row["fund_code"] == "FB")
+    assert selected["period_end"] == "2026-10-02"
+    assert selected["extraction_run_id"] == str(newest.id)
+    assert {row["key"] for row in body["exposures"]} == {"NAME:YAKIN VARLIK"}
+    assert body["graph"] is None
+
+
+def test_only_successful_runs_are_used_and_missing_root_is_404(client, session) -> None:
+    _save(
+        session,
+        "FA",
+        date(2026, 9, 30),
+        [
+            {
+                "name": "Doğrulanmış",
+                "asset_type": AssetType.OTHER,
+                "weight": "1",
+            }
+        ],
+        "g",
+    )
+    _save(
+        session,
+        "FA",
+        date(2026, 10, 31),
+        [
+            {
+                "name": "İnceleme bekliyor",
+                "asset_type": AssetType.OTHER,
+                "weight": "1",
+            }
+        ],
+        "h",
+        issues=[{"code": "fixture", "message": "review"}],
+    )
+    _save(
+        session,
+        "FX",
+        date(2026, 9, 30),
+        [
+            {
+                "name": "Sorunlu",
+                "asset_type": AssetType.OTHER,
+                "weight": "1",
+            }
+        ],
+        "i",
+        issues=[{"code": "fixture", "message": "review"}],
+    )
+
+    body = client.get("/funds/FA/exposure").json()
+
+    assert body["reference_date"] == "2026-09-30"
+    assert body["exposures"][0]["key"] == "NAME:DOĞRULANMIŞ"
+    missing = client.get("/funds/FX/exposure")
+    assert missing.status_code == 404
+    assert "başarılı extraction run" in missing.json()["detail"]
+
+
+def test_review_resolution_makes_a_flagged_run_available_to_exposure(client, session) -> None:
+    run = _save(
+        session,
+        "FX",
+        date(2026, 9, 30),
+        [{"name": "Çözülen varlık", "asset_type": AssetType.OTHER, "weight": "1"}],
+        "j",
+        issues=[{"code": "fixture", "message": "review", "row_no": None}],
+    )
+
+    assert client.get("/funds/FX/exposure").status_code == 404
+    corrections.add_resolution(
+        session,
+        run,
+        None,
+        note="Rapor incelendi ve doğrulandı",
+        created_by="Akif",
+    )
+
+    response = client.get("/funds/FX/exposure")
+    assert response.status_code == 200
+    assert response.json()["exposures"][0]["key"] == "NAME:ÇÖZÜLEN VARLIK"
+    session.expire_all()
+    assert run.status is Status.NEEDS_REVIEW
+
+
+def test_exposure_uses_corrected_weight_without_changing_raw_row(client, session) -> None:
+    run = _save(
+        session,
+        "FY",
+        date(2026, 9, 30),
+        [{"name": "Düzeltilen varlık", "asset_type": AssetType.OTHER, "weight": "0.8"}],
+        "k",
+        issues=[{"code": "fixture", "message": "review", "row_no": 1}],
+    )
+    corrections.add_correction(
+        session,
+        run,
+        1,
+        CorrectionField.WEIGHT,
+        "0.25",
+        note="KAP raporundaki doğru FTD payı",
+        created_by="Akif",
+    )
+
+    response = client.get("/funds/FY/exposure")
+    assert response.status_code == 200
+    assert response.json()["exposures"][0]["weight"] == pytest.approx(0.25)
+    session.expire_all()
+    assert run.holdings[0].weight == Decimal("0.8")

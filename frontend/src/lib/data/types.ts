@@ -16,6 +16,11 @@ export type ReportSummary = Schemas["ReportSummary"];
 export type AssetType = Schemas["AssetType"];
 export type RecordStatus = Schemas["Status"];
 export type WeightBasis = Schemas["WeightBasis"];
+export type ExposureResponse = Schemas["ExposureResponse"];
+export type Exposure = Schemas["ExposureOut"];
+export type ExposureGraph = Schemas["ExposureGraph"];
+export type ExposureAnalytics = Schemas["ExposureAnalytics"];
+export type FundOverlap = Schemas["FundOverlapOut"];
 
 export type HoldingsQuery = {
   runId?: string;

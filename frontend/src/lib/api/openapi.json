@@ -66,7 +66,7 @@
           "documents"
         ],
         "summary": "Upload Document",
-        "description": "Upload a PDF. 201 if new; 200 with the existing record if the same content was seen.",
+        "description": "Upload a PDF, plain or in the KAP wrapper (decision 0011).\n\n201 if new; 200 with the existing record if the same content was seen.",
         "operationId": "upload_document_documents_post",
         "requestBody": {
           "required": true,
@@ -157,6 +157,48 @@
         }
       }
     },
+    "/documents/{document_id}/pdf": {
+      "get": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Get Pdf",
+        "description": "The document's PDF, streamed from object storage, for the review screen (REQ-10).\n\nA file in the KAP wrapper is served without it (decision 0011): the stored object stays as\nuploaded, so its hash still matches data/corpus.csv, but a client gets a strict PDF and does\nnot have to rely on a reader skipping 27 bytes of Java serialization.",
+        "operationId": "get_pdf_documents__document_id__pdf_get",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The PDF",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "404": {
+            "description": "No such document"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/documents/{document_id}/runs": {
       "get": {
         "tags": [
@@ -210,7 +252,7 @@
           "extractions"
         ],
         "summary": "Get Holdings",
-        "description": "Holdings and report summary of one extraction run of a document.\n\nWithout run_id the latest run is served, also when it needs review: the response's run.status\nand each record's status say so. Pass only_ok=true to get the latest run that passed\nvalidation instead.",
+        "description": "Holdings and report summary of one extraction run of a document.\n\nWithout run_id the latest run is served, also when it needs review: the response's run.status\nand each record's status say so. Pass only_ok=true to get the latest run that passed\nvalidation instead (or that a reviewer cleared).\n\neffective=true serves the records after review: corrected fields carry their new values and\nresolved records count as ok. Without it the records are served exactly as extracted; the\ncorrections are listed at .../runs/{run_id}/corrections.",
         "operationId": "get_holdings_documents__document_id__holdings_get",
         "parameters": [
           {
@@ -270,6 +312,18 @@
               "title": "Status"
             },
             "description": "Only holdings with this status"
+          },
+          {
+            "name": "effective",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Records after review: corrections applied, resolved rows ok (#33)",
+              "default": false,
+              "title": "Effective"
+            },
+            "description": "Records after review: corrections applied, resolved rows ok (#33)"
           }
         ],
         "responses": {
@@ -299,10 +353,392 @@
         }
       }
     },
+    "/documents/{document_id}/runs/{run_id}/corrections": {
+      "get": {
+        "tags": [
+          "corrections"
+        ],
+        "summary": "List Corrections",
+        "description": "Every correction and resolution of a run, oldest first.",
+        "operationId": "list_corrections_documents__document_id__runs__run_id__corrections_get",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CorrectionOut"
+                  },
+                  "title": "Response List Corrections Documents  Document Id  Runs  Run Id  Corrections Get"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such document, run or row"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{document_id}/runs/{run_id}/holdings/{row_no}/corrections": {
+      "post": {
+        "tags": [
+          "corrections"
+        ],
+        "summary": "Add Correction",
+        "description": "Correct one field of one row. The extracted row is kept; the correction is a new record.",
+        "operationId": "add_correction_documents__document_id__runs__run_id__holdings__row_no__corrections_post",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "row_no",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "Row No"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorrectionOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such document, run or row"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{document_id}/runs/{run_id}/holdings/{row_no}/resolutions": {
+      "post": {
+        "tags": [
+          "corrections"
+        ],
+        "summary": "Resolve Row",
+        "description": "Resolve a row's issues with a note, changing nothing: the stored row is right as is.",
+        "operationId": "resolve_row_documents__document_id__runs__run_id__holdings__row_no__resolutions_post",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "row_no",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "Row No"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorrectionOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such document, run or row"
+          },
+          "409": {
+            "description": "Nothing to resolve there"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{document_id}/runs/{run_id}/resolutions": {
+      "post": {
+        "tags": [
+          "corrections"
+        ],
+        "summary": "Resolve Report",
+        "description": "Resolve the report-level issues of a run (row_no None) with a note, changing nothing.",
+        "operationId": "resolve_report_documents__document_id__runs__run_id__resolutions_post",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorrectionOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such document, run or row"
+          },
+          "409": {
+            "description": "Nothing to resolve there"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/funds/{fund_code}/exposure": {
+      "get": {
+        "tags": [
+          "exposure"
+        ],
+        "summary": "Get Fund Exposure",
+        "description": "Do\u011frulanm\u0131\u015f run'lardan look-through, matris kontrol\u00fc, HHI ve iste\u011fe ba\u011fl\u0131 overlap \u00fcret.",
+        "operationId": "get_fund_exposure_funds__fund_code__exposure_get",
+        "parameters": [
+          {
+            "name": "fund_code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z0-9]{2,6}$",
+              "title": "Fund Code"
+            }
+          },
+          {
+            "name": "include_graph",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Graph"
+            }
+          },
+          {
+            "name": "cutoff",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "maximum": 1,
+              "minimum": 0,
+              "default": 0.0005,
+              "title": "Cutoff"
+            }
+          },
+          {
+            "name": "top_k_paths",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 20,
+              "minimum": 1,
+              "default": 5,
+              "title": "Top K Paths"
+            }
+          },
+          {
+            "name": "compare_with",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Z0-9]{2,6}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Compare With"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExposureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No successful report for the fund"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
-        "description": "Liveness probe for Docker, CI smoke tests and the deploy check.",
+        "description": "Liveness probe for Docker, CI smoke tests and the deploy check.\n\nversion is the image's build version, so the deploy check can tell which release is running.",
         "operationId": "health_health_get",
         "responses": {
           "200": {
@@ -353,6 +789,130 @@
           "file"
         ],
         "title": "Body_upload_document_documents_post"
+      },
+      "CorrectionField": {
+        "type": "string",
+        "enum": [
+          "value",
+          "weight",
+          "isin",
+          "held_fund_code",
+          "asset_type"
+        ],
+        "title": "CorrectionField",
+        "description": "Holding fields a reviewer may correct (frontend: provisional.ts, CORRECTION_FIELDS)."
+      },
+      "CorrectionInput": {
+        "properties": {
+          "note": {
+            "type": "string",
+            "minLength": 3,
+            "title": "Note",
+            "description": "Why: what the reviewer checked in the PDF"
+          },
+          "created_by": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 2,
+            "title": "Created By",
+            "description": "Reviewer's name"
+          },
+          "field": {
+            "$ref": "#/components/schemas/CorrectionField"
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Value",
+            "description": "New value as the API writes it: decimals as '0.0572', weight as a fraction in the row's stored weight_basis, asset_type as its value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "note",
+          "created_by",
+          "field",
+          "value"
+        ],
+        "title": "CorrectionInput"
+      },
+      "CorrectionOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "row_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row No",
+            "description": "None: a resolution of the report as a whole"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CorrectionField"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None: a resolution, nothing was changed"
+          },
+          "old_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Value"
+          },
+          "new_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Value"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          },
+          "created_by": {
+            "type": "string",
+            "title": "Created By"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "row_no",
+          "field",
+          "old_value",
+          "new_value",
+          "note",
+          "created_by",
+          "created_at"
+        ],
+        "title": "CorrectionOut"
       },
       "DocumentOut": {
         "properties": {
@@ -424,6 +984,463 @@
         ],
         "title": "DocumentPage"
       },
+      "ExposureAnalytics": {
+        "properties": {
+          "method_comparison": {
+            "$ref": "#/components/schemas/MethodComparisonOut"
+          },
+          "hhi": {
+            "$ref": "#/components/schemas/HhiOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "method_comparison",
+          "hhi"
+        ],
+        "title": "ExposureAnalytics"
+      },
+      "ExposureGraph": {
+        "properties": {
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/GraphNode"
+            },
+            "type": "array",
+            "title": "Nodes"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/GraphEdge"
+            },
+            "type": "array",
+            "title": "Edges"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nodes",
+          "edges"
+        ],
+        "title": "ExposureGraph"
+      },
+      "ExposureInput": {
+        "properties": {
+          "fund_code": {
+            "type": "string",
+            "title": "Fund Code"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "extraction_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extraction Run Id"
+          },
+          "document_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fund_code",
+          "period_end",
+          "extraction_run_id",
+          "document_id"
+        ],
+        "title": "ExposureInput"
+      },
+      "ExposureOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "asset",
+              "unresolved",
+              "cut_off"
+            ],
+            "title": "Kind"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "asset_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssetType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "isin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isin"
+          },
+          "fund_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fund Code"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "weight": {
+            "type": "number",
+            "title": "Weight"
+          },
+          "paths": {
+            "items": {
+              "$ref": "#/components/schemas/ExposurePath"
+            },
+            "type": "array",
+            "title": "Paths"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "kind",
+          "label",
+          "asset_type",
+          "isin",
+          "fund_code",
+          "currency",
+          "weight",
+          "paths"
+        ],
+        "title": "ExposureOut"
+      },
+      "ExposureParams": {
+        "properties": {
+          "cutoff": {
+            "type": "number",
+            "title": "Cutoff"
+          },
+          "top_k_paths": {
+            "type": "integer",
+            "title": "Top K Paths"
+          },
+          "compare_with": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compare With"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cutoff",
+          "top_k_paths",
+          "compare_with"
+        ],
+        "title": "ExposureParams"
+      },
+      "ExposurePath": {
+        "properties": {
+          "path": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Path"
+          },
+          "weight": {
+            "type": "number",
+            "title": "Weight"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "weight"
+        ],
+        "title": "ExposurePath"
+      },
+      "ExposureResponse": {
+        "properties": {
+          "root_fund": {
+            "type": "string",
+            "title": "Root Fund"
+          },
+          "reference_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Date"
+          },
+          "weight_basis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WeightBasis"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "not_ready"
+            ],
+            "title": "Status"
+          },
+          "params": {
+            "$ref": "#/components/schemas/ExposureParams"
+          },
+          "inputs": {
+            "items": {
+              "$ref": "#/components/schemas/ExposureInput"
+            },
+            "type": "array",
+            "title": "Inputs"
+          },
+          "total": {
+            "type": "number",
+            "title": "Total"
+          },
+          "coverage": {
+            "type": "number",
+            "title": "Coverage"
+          },
+          "max_date_gap_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Date Gap Days"
+          },
+          "exposures": {
+            "items": {
+              "$ref": "#/components/schemas/ExposureOut"
+            },
+            "type": "array",
+            "title": "Exposures"
+          },
+          "unresolved": {
+            "items": {
+              "$ref": "#/components/schemas/UnresolvedFund"
+            },
+            "type": "array",
+            "title": "Unresolved"
+          },
+          "review_rows": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewRowOut"
+            },
+            "type": "array",
+            "title": "Review Rows"
+          },
+          "cycles": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Cycles"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "graph": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExposureGraph"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "analytics": {
+            "$ref": "#/components/schemas/ExposureAnalytics"
+          },
+          "overlap": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FundOverlapOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "root_fund",
+          "reference_date",
+          "weight_basis",
+          "status",
+          "params",
+          "inputs",
+          "total",
+          "coverage",
+          "max_date_gap_days",
+          "exposures",
+          "unresolved",
+          "review_rows",
+          "cycles",
+          "warnings",
+          "graph",
+          "analytics",
+          "overlap"
+        ],
+        "title": "ExposureResponse"
+      },
+      "FundOverlapOut": {
+        "properties": {
+          "fund_code": {
+            "type": "string",
+            "title": "Fund Code"
+          },
+          "score": {
+            "type": "number",
+            "title": "Score"
+          },
+          "shared": {
+            "items": {
+              "$ref": "#/components/schemas/SharedPosition"
+            },
+            "type": "array",
+            "title": "Shared"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fund_code",
+          "score",
+          "shared"
+        ],
+        "title": "FundOverlapOut"
+      },
+      "GraphEdge": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target"
+          },
+          "weight": {
+            "type": "number",
+            "title": "Weight"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "target",
+          "weight"
+        ],
+        "title": "GraphEdge"
+      },
+      "GraphNode": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "fund",
+              "leaf"
+            ],
+            "title": "Kind"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "unresolved": {
+            "type": "boolean",
+            "title": "Unresolved"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "kind",
+          "label",
+          "unresolved"
+        ],
+        "title": "GraphNode"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -436,6 +1453,29 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HhiOut": {
+        "properties": {
+          "direct": {
+            "type": "number",
+            "title": "Direct"
+          },
+          "lookthrough": {
+            "type": "number",
+            "title": "Lookthrough"
+          },
+          "change": {
+            "type": "number",
+            "title": "Change"
+          }
+        },
+        "type": "object",
+        "required": [
+          "direct",
+          "lookthrough",
+          "change"
+        ],
+        "title": "HhiOut"
       },
       "Holding": {
         "properties": {
@@ -544,12 +1584,13 @@
           "value": {
             "type": "string",
             "title": "Value",
-            "description": "Total value of the row, in currency; negative if short"
+            "description": "Total value of the row in the report's valuation currency (TL), not in currency; negative if short (decision 0010)"
           },
           "currency": {
             "type": "string",
             "pattern": "^[A-Z]{3}$",
             "title": "Currency",
+            "description": "Currency of the instrument as printed (ISO 4217); value is in TL, not in this currency",
             "default": "TRY"
           },
           "weight": {
@@ -641,6 +1682,39 @@
         ],
         "title": "IssueOut"
       },
+      "MethodComparisonOut": {
+        "properties": {
+          "matches": {
+            "type": "boolean",
+            "title": "Matches"
+          },
+          "tolerance": {
+            "type": "number",
+            "title": "Tolerance"
+          },
+          "max_abs_difference": {
+            "type": "number",
+            "title": "Max Abs Difference"
+          },
+          "recursive_total": {
+            "type": "number",
+            "title": "Recursive Total"
+          },
+          "matrix_total": {
+            "type": "number",
+            "title": "Matrix Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "matches",
+          "tolerance",
+          "max_abs_difference",
+          "recursive_total",
+          "matrix_total"
+        ],
+        "title": "MethodComparisonOut"
+      },
       "ReportKind": {
         "type": "string",
         "enum": [
@@ -729,6 +1803,7 @@
             "type": "string",
             "pattern": "^[A-Z]{3}$",
             "title": "Currency",
+            "description": "Valuation currency of the report; TRY for every KAP report so far",
             "default": "TRY"
           }
         },
@@ -747,6 +1822,52 @@
         ],
         "title": "ReportSummary",
         "description": "Fund total value table (section IV). The total tolerance check relies on these.\n\nSome reports print liabilities as a positive number (Garanti, Ziraat); here they are always\nzero or negative. Fixing the sign is the parser's job."
+      },
+      "ReviewInput": {
+        "properties": {
+          "note": {
+            "type": "string",
+            "minLength": 3,
+            "title": "Note",
+            "description": "Why: what the reviewer checked in the PDF"
+          },
+          "created_by": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 2,
+            "title": "Created By",
+            "description": "Reviewer's name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "note",
+          "created_by"
+        ],
+        "title": "ReviewInput"
+      },
+      "ReviewRowOut": {
+        "properties": {
+          "fund_code": {
+            "type": "string",
+            "title": "Fund Code"
+          },
+          "period_end": {
+            "type": "string",
+            "title": "Period End"
+          },
+          "row_no": {
+            "type": "integer",
+            "title": "Row No"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fund_code",
+          "period_end",
+          "row_no"
+        ],
+        "title": "ReviewRowOut"
       },
       "RunOut": {
         "properties": {
@@ -777,6 +1898,9 @@
           "status": {
             "$ref": "#/components/schemas/Status"
           },
+          "effective_status": {
+            "$ref": "#/components/schemas/Status"
+          },
           "issues": {
             "items": {
               "$ref": "#/components/schemas/IssueOut"
@@ -801,11 +1925,35 @@
           "model",
           "prompt_version",
           "status",
+          "effective_status",
           "issues",
           "holding_count",
           "created_at"
         ],
         "title": "RunOut"
+      },
+      "SharedPosition": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "weight": {
+            "type": "number",
+            "title": "Weight"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "weight"
+        ],
+        "title": "SharedPosition"
       },
       "Status": {
         "type": "string",
@@ -814,6 +1962,33 @@
           "needs_review"
         ],
         "title": "Status"
+      },
+      "UnresolvedFund": {
+        "properties": {
+          "fund_code": {
+            "type": "string",
+            "title": "Fund Code"
+          },
+          "weight": {
+            "type": "number",
+            "title": "Weight"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "no_report",
+              "below_cutoff"
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fund_code",
+          "weight",
+          "reason"
+        ],
+        "title": "UnresolvedFund"
       },
       "ValidationError": {
         "properties": {

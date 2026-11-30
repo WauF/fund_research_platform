@@ -114,7 +114,7 @@ export async function saveCorrection(
 
 export async function getExposure(
   fundCode: string,
-  options: { includeGraph: boolean } = { includeGraph: false },
+  options: { includeGraph: boolean; compareWith?: string } = { includeGraph: false },
 ): Promise<Result<ExposureResponse>> {
   return (await source("exposure")).getExposure(fundCode, options);
 }

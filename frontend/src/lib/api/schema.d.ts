@@ -19,7 +19,9 @@ export interface paths {
         put?: never;
         /**
          * Upload Document
-         * @description Upload a PDF. 201 if new; 200 with the existing record if the same content was seen.
+         * @description Upload a PDF, plain or in the KAP wrapper (decision 0011).
+         *
+         *     201 if new; 200 with the existing record if the same content was seen.
          */
         post: operations["upload_document_documents_post"];
         delete?: never;
@@ -37,6 +39,30 @@ export interface paths {
         };
         /** Get Document */
         get: operations["get_document_documents__document_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/documents/{document_id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Pdf
+         * @description The document's PDF, streamed from object storage, for the review screen (REQ-10).
+         *
+         *     A file in the KAP wrapper is served without it (decision 0011): the stored object stays as
+         *     uploaded, so its hash still matches data/corpus.csv, but a client gets a strict PDF and does
+         *     not have to rely on a reader skipping 27 bytes of Java serialization.
+         */
+        get: operations["get_pdf_documents__document_id__pdf_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -78,9 +104,113 @@ export interface paths {
          *
          *     Without run_id the latest run is served, also when it needs review: the response's run.status
          *     and each record's status say so. Pass only_ok=true to get the latest run that passed
-         *     validation instead.
+         *     validation instead (or that a reviewer cleared).
+         *
+         *     effective=true serves the records after review: corrected fields carry their new values and
+         *     resolved records count as ok. Without it the records are served exactly as extracted; the
+         *     corrections are listed at .../runs/{run_id}/corrections.
          */
         get: operations["get_holdings_documents__document_id__holdings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/documents/{document_id}/runs/{run_id}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Corrections
+         * @description Every correction and resolution of a run, oldest first.
+         */
+        get: operations["list_corrections_documents__document_id__runs__run_id__corrections_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/documents/{document_id}/runs/{run_id}/holdings/{row_no}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Correction
+         * @description Correct one field of one row. The extracted row is kept; the correction is a new record.
+         */
+        post: operations["add_correction_documents__document_id__runs__run_id__holdings__row_no__corrections_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/documents/{document_id}/runs/{run_id}/holdings/{row_no}/resolutions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resolve Row
+         * @description Resolve a row's issues with a note, changing nothing: the stored row is right as is.
+         */
+        post: operations["resolve_row_documents__document_id__runs__run_id__holdings__row_no__resolutions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/documents/{document_id}/runs/{run_id}/resolutions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resolve Report
+         * @description Resolve the report-level issues of a run (row_no None) with a note, changing nothing.
+         */
+        post: operations["resolve_report_documents__document_id__runs__run_id__resolutions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/funds/{fund_code}/exposure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Fund Exposure
+         * @description Doğrulanmış run'lardan look-through, matris kontrolü, HHI ve isteğe bağlı overlap üret.
+         */
+        get: operations["get_fund_exposure_funds__fund_code__exposure_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -99,6 +229,8 @@ export interface paths {
         /**
          * Health
          * @description Liveness probe for Docker, CI smoke tests and the deploy check.
+         *
+         *     version is the image's build version, so the deploy check can tell which release is running.
          */
         get: operations["health_health_get"];
         put?: never;
@@ -122,6 +254,56 @@ export interface components {
         Body_upload_document_documents_post: {
             /** File */
             file: string;
+        };
+        /**
+         * CorrectionField
+         * @description Holding fields a reviewer may correct (frontend: provisional.ts, CORRECTION_FIELDS).
+         * @enum {string}
+         */
+        CorrectionField: "value" | "weight" | "isin" | "held_fund_code" | "asset_type";
+        /** CorrectionInput */
+        CorrectionInput: {
+            /**
+             * Note
+             * @description Why: what the reviewer checked in the PDF
+             */
+            note: string;
+            /**
+             * Created By
+             * @description Reviewer's name
+             */
+            created_by: string;
+            field: components["schemas"]["CorrectionField"];
+            /**
+             * Value
+             * @description New value as the API writes it: decimals as '0.0572', weight as a fraction in the row's stored weight_basis, asset_type as its value
+             */
+            value: string;
+        };
+        /** CorrectionOut */
+        CorrectionOut: {
+            /** Id */
+            id: number;
+            /**
+             * Row No
+             * @description None: a resolution of the report as a whole
+             */
+            row_no: number | null;
+            /** @description None: a resolution, nothing was changed */
+            field: components["schemas"]["CorrectionField"] | null;
+            /** Old Value */
+            old_value: string | null;
+            /** New Value */
+            new_value: string | null;
+            /** Note */
+            note: string;
+            /** Created By */
+            created_by: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /** DocumentOut */
         DocumentOut: {
@@ -152,10 +334,148 @@ export interface components {
             /** Offset */
             offset: number;
         };
+        /** ExposureAnalytics */
+        ExposureAnalytics: {
+            method_comparison: components["schemas"]["MethodComparisonOut"];
+            hhi: components["schemas"]["HhiOut"];
+        };
+        /** ExposureGraph */
+        ExposureGraph: {
+            /** Nodes */
+            nodes: components["schemas"]["GraphNode"][];
+            /** Edges */
+            edges: components["schemas"]["GraphEdge"][];
+        };
+        /** ExposureInput */
+        ExposureInput: {
+            /** Fund Code */
+            fund_code: string;
+            /** Period End */
+            period_end: string | null;
+            /** Extraction Run Id */
+            extraction_run_id: string | null;
+            /** Document Id */
+            document_id: number | null;
+        };
+        /** ExposureOut */
+        ExposureOut: {
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "asset" | "unresolved" | "cut_off";
+            /** Label */
+            label: string;
+            asset_type: components["schemas"]["AssetType"] | null;
+            /** Isin */
+            isin: string | null;
+            /** Fund Code */
+            fund_code: string | null;
+            /** Currency */
+            currency: string | null;
+            /** Weight */
+            weight: number;
+            /** Paths */
+            paths: components["schemas"]["ExposurePath"][];
+        };
+        /** ExposureParams */
+        ExposureParams: {
+            /** Cutoff */
+            cutoff: number;
+            /** Top K Paths */
+            top_k_paths: number;
+            /** Compare With */
+            compare_with: string | null;
+        };
+        /** ExposurePath */
+        ExposurePath: {
+            /** Path */
+            path: string[];
+            /** Weight */
+            weight: number;
+        };
+        /** ExposureResponse */
+        ExposureResponse: {
+            /** Root Fund */
+            root_fund: string;
+            /** Reference Date */
+            reference_date: string | null;
+            weight_basis: components["schemas"]["WeightBasis"] | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "not_ready";
+            params: components["schemas"]["ExposureParams"];
+            /** Inputs */
+            inputs: components["schemas"]["ExposureInput"][];
+            /** Total */
+            total: number;
+            /** Coverage */
+            coverage: number;
+            /** Max Date Gap Days */
+            max_date_gap_days: number | null;
+            /** Exposures */
+            exposures: components["schemas"]["ExposureOut"][];
+            /** Unresolved */
+            unresolved: components["schemas"]["UnresolvedFund"][];
+            /** Review Rows */
+            review_rows: components["schemas"]["ReviewRowOut"][];
+            /** Cycles */
+            cycles: string[][];
+            /** Warnings */
+            warnings: string[];
+            graph: components["schemas"]["ExposureGraph"] | null;
+            analytics: components["schemas"]["ExposureAnalytics"];
+            overlap: components["schemas"]["FundOverlapOut"] | null;
+        };
+        /** FundOverlapOut */
+        FundOverlapOut: {
+            /** Fund Code */
+            fund_code: string;
+            /** Score */
+            score: number;
+            /** Shared */
+            shared: components["schemas"]["SharedPosition"][];
+        };
+        /** GraphEdge */
+        GraphEdge: {
+            /** Source */
+            source: string;
+            /** Target */
+            target: string;
+            /** Weight */
+            weight: number;
+        };
+        /** GraphNode */
+        GraphNode: {
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "fund" | "leaf";
+            /** Label */
+            label: string;
+            /** Unresolved */
+            unresolved: boolean;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** HhiOut */
+        HhiOut: {
+            /** Direct */
+            direct: number;
+            /** Lookthrough */
+            lookthrough: number;
+            /** Change */
+            change: number;
         };
         /**
          * Holding
@@ -222,11 +542,12 @@ export interface components {
             nominal?: string | null;
             /**
              * Value
-             * @description Total value of the row, in currency; negative if short
+             * @description Total value of the row in the report's valuation currency (TL), not in currency; negative if short (decision 0010)
              */
             value: string;
             /**
              * Currency
+             * @description Currency of the instrument as printed (ISO 4217); value is in TL, not in this currency
              * @default TRY
              */
             currency: string;
@@ -252,6 +573,19 @@ export interface components {
             message: string;
             /** Row No */
             row_no?: number | null;
+        };
+        /** MethodComparisonOut */
+        MethodComparisonOut: {
+            /** Matches */
+            matches: boolean;
+            /** Tolerance */
+            tolerance: number;
+            /** Max Abs Difference */
+            max_abs_difference: number;
+            /** Recursive Total */
+            recursive_total: number;
+            /** Matrix Total */
+            matrix_total: number;
         };
         /**
          * ReportKind
@@ -335,9 +669,32 @@ export interface components {
             total_value: string;
             /**
              * Currency
+             * @description Valuation currency of the report; TRY for every KAP report so far
              * @default TRY
              */
             currency: string;
+        };
+        /** ReviewInput */
+        ReviewInput: {
+            /**
+             * Note
+             * @description Why: what the reviewer checked in the PDF
+             */
+            note: string;
+            /**
+             * Created By
+             * @description Reviewer's name
+             */
+            created_by: string;
+        };
+        /** ReviewRowOut */
+        ReviewRowOut: {
+            /** Fund Code */
+            fund_code: string;
+            /** Period End */
+            period_end: string;
+            /** Row No */
+            row_no: number;
         };
         /** RunOut */
         RunOut: {
@@ -353,6 +710,7 @@ export interface components {
             /** Prompt Version */
             prompt_version: string | null;
             status: components["schemas"]["Status"];
+            effective_status: components["schemas"]["Status"];
             /** Issues */
             issues: components["schemas"]["IssueOut"][];
             /** Holding Count */
@@ -363,11 +721,32 @@ export interface components {
              */
             created_at: string;
         };
+        /** SharedPosition */
+        SharedPosition: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Weight */
+            weight: number;
+        };
         /**
          * Status
          * @enum {string}
          */
         Status: "ok" | "needs_review";
+        /** UnresolvedFund */
+        UnresolvedFund: {
+            /** Fund Code */
+            fund_code: string;
+            /** Weight */
+            weight: number;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "no_report" | "below_cutoff";
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -507,6 +886,44 @@ export interface operations {
             };
         };
     };
+    get_pdf_documents__document_id__pdf_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The PDF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
+                };
+            };
+            /** @description No such document */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_runs_documents__document_id__runs_get: {
         parameters: {
             query?: never;
@@ -547,6 +964,8 @@ export interface operations {
                 only_ok?: boolean;
                 /** @description Only holdings with this status */
                 status?: components["schemas"]["Status"] | null;
+                /** @description Records after review: corrections applied, resolved rows ok (#33) */
+                effective?: boolean;
             };
             header?: never;
             path: {
@@ -566,6 +985,233 @@ export interface operations {
                 };
             };
             /** @description No such document or run */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_corrections_documents__document_id__runs__run_id__corrections_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: number;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorrectionOut"][];
+                };
+            };
+            /** @description No such document, run or row */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_correction_documents__document_id__runs__run_id__holdings__row_no__corrections_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: number;
+                run_id: string;
+                row_no: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectionInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorrectionOut"];
+                };
+            };
+            /** @description No such document, run or row */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_row_documents__document_id__runs__run_id__holdings__row_no__resolutions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: number;
+                run_id: string;
+                row_no: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorrectionOut"];
+                };
+            };
+            /** @description No such document, run or row */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Nothing to resolve there */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_report_documents__document_id__runs__run_id__resolutions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: number;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorrectionOut"];
+                };
+            };
+            /** @description No such document, run or row */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Nothing to resolve there */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_fund_exposure_funds__fund_code__exposure_get: {
+        parameters: {
+            query?: {
+                include_graph?: boolean;
+                cutoff?: number;
+                top_k_paths?: number;
+                compare_with?: string | null;
+            };
+            header?: never;
+            path: {
+                fund_code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExposureResponse"];
+                };
+            };
+            /** @description No successful report for the fund */
             404: {
                 headers: {
                     [name: string]: unknown;

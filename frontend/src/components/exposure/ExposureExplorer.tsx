@@ -7,7 +7,7 @@ import { Fragment, useMemo, useState } from "react";
 
 import { PercentBar } from "@/components/PercentBar";
 import { StatusBadge } from "@/components/StatusBadge";
-import type { Exposure, ExposureGraph as Graph } from "@/lib/api/provisional";
+import type { Exposure, ExposureGraph as Graph } from "@/lib/data";
 import { formatPercent } from "@/lib/format";
 import { assetTypeLabel } from "@/lib/labels";
 

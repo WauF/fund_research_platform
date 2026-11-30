@@ -49,6 +49,7 @@ def test_slide8_effective_weights_and_cash_label() -> None:
     comparison = {item["id"]: item for item in data["lookthrough"]["comparison"]}
     assert comparison["FUND:FB"]["before_weight"] == pytest.approx(0.4)
     assert comparison["FUND:FB"]["after_weight"] == 0.0
+    assert comparison["FUND:FD"]["status"] == "Rapor eksik; pay açılmadan korundu"
     assert comparison["ISIN:TRAASELS91H2"]["before_weight"] == pytest.approx(0.3)
     assert comparison["ISIN:TRAASELS91H2"]["after_weight"] == pytest.approx(0.5)
     assert comparison["ISIN:TRATUPRS91E8"]["before_weight"] == 0.0
@@ -60,6 +61,8 @@ def test_slide8_effective_weights_and_cash_label() -> None:
     assert any(
         {row["first"], row["second"]} == {"FUND:FA", "FUND:FB"} for row in analytics["overlap"]
     )
+    subfund = next(node for node in data["nodes"] if node["id"] == "FUND:FB")
+    assert subfund["label"] == subfund["full_name"] == "FB"
 
 
 def test_foreign_currency_cash_has_explicit_label() -> None:

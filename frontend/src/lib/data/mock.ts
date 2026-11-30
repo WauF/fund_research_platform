@@ -38,9 +38,44 @@ const runsByDocument: Record<number, RunOut[]> = {
 const holdingsByRun: Record<string, HoldingsOut> = Object.fromEntries(
   [holdings1Json as HoldingsOut, holdings2Json as HoldingsOut].map((item) => [item.run.id, item]),
 );
+function hhi(weights: number[]): number {
+  const total = weights.reduce((sum, weight) => sum + Math.abs(weight), 0);
+  return total === 0
+    ? 0
+    : weights.reduce((sum, weight) => sum + (Math.abs(weight) / total) ** 2, 0);
+}
+
+function exposureMock(value: unknown): ExposureResponse {
+  const exposure = value as Omit<ExposureResponse, "analytics" | "overlap">;
+  const direct = exposure.graph?.edges
+    .filter((edge) => edge.source === `FUND:${exposure.root_fund}`)
+    .map((edge) => edge.weight) ?? [];
+  const directHhi = hhi(direct);
+  const lookthroughHhi = hhi(exposure.exposures.map((row) => row.weight));
+  return {
+    ...exposure,
+    params: { ...exposure.params, compare_with: null },
+    analytics: {
+      method_comparison: {
+        matches: true,
+        tolerance: 1e-9,
+        max_abs_difference: 0,
+        recursive_total: exposure.total,
+        matrix_total: exposure.total,
+      },
+      hhi: {
+        direct: directHhi,
+        lookthrough: lookthroughHhi,
+        change: lookthroughHhi - directHhi,
+      },
+    },
+    overlap: null,
+  };
+}
+
 const exposures: Record<string, ExposureResponse> = {
-  FA: exposureFaJson as ExposureResponse,
-  IRF: exposureIrfJson as ExposureResponse,
+  FA: exposureMock(exposureFaJson),
+  IRF: exposureMock(exposureIrfJson),
 };
 
 function newestFirst<T extends { created_at: string }>(items: T[]): T[] {
@@ -158,7 +193,7 @@ export async function saveCorrection(
 
 export async function getExposure(
   fundCode: string,
-  options: { includeGraph: boolean },
+  options: { includeGraph: boolean; compareWith?: string },
 ): Promise<Result<ExposureResponse>> {
   const exposure = exposures[fundCode];
   if (!exposure) return notFound(`no exposure for fund ${fundCode}`);

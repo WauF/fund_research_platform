@@ -205,6 +205,7 @@ Tüm uç noktalar ve şemalar: `http://localhost:8000/docs` (OpenAPI).
 | `GET /documents/{id}` | Tek doküman, yoksa `404` |
 | `GET /documents/{id}/runs` | Dokümanın tüm run'ları, en yenisi önce (`raw_output` hariç) |
 | `GET /documents/{id}/holdings` | Bir run'ın özeti ve satırları |
+| `GET /funds/{kod}/exposure` | Doğrulanmış run'lardan look-through, graf, matris kontrolü ve HHI |
 
 `GET /documents/{id}/holdings` parametreleri:
 
@@ -216,6 +217,20 @@ Tüm uç noktalar ve şemalar: `http://localhost:8000/docs` (OpenAPI).
 
 Varsayılan olarak **en son run** döner, inceleme gerektirse bile. `run.status` alanına bak
 (karar 0008).
+
+`GET /funds/{kod}/exposure` parametreleri:
+
+| Parametre | Varsayılan | Etkisi |
+|---|---|---|
+| `include_graph` | `false` | `true` ise düğüm ve doğrudan kenar listesini ekler |
+| `cutoff` | `0.0005` | Bu etkin ağırlığın altındaki alt fonu `cut_off` olarak bırakır |
+| `top_k_paths` | `5` | Her yaprak için saklanan en büyük açıklama yolu sayısı |
+| `compare_with` | — | İkinci fonla etkin maruziyet overlap sonucunu ekler |
+
+Rapor seçimi ve cevap biçimi karar [0014](decisions/0014-exposure-api-ve-rapor-secimi.md) ile
+tanımlıdır. Cevaptaki `analytics.method_comparison` recursive ve matris sonuçlarının `10^-9`
+toleransında eşleşip eşleşmediğini; `analytics.hhi` ise yoğunlaşmanın look-through öncesi ve
+sonrasını gösterir.
 
 Örnek cevap (`GET /documents/1/holdings`, kısaltılmış):
 
@@ -315,6 +330,5 @@ karar 0008). API'de `RunOut.effective_status` ve `GET .../holdings?effective=tru
 
 | Konu | Sorumlu | Etkisi |
 |---|---|---|
-| **Exposure JSON formatı** (look-through sonucunun API ve snapshot biçimi) | Yusuf Eren + Ahmet Emre | `snapshots` tablosu ve exposure uç noktaları buna bağlı |
-| **Bir fonun birden fazla raporu** — referans tarihe göre hangisinin seçileceği nerede yapılacak (sorgu mu, motor mu) | Yusuf Eren + Ahmet Emre | Haftalık rapor yayınlayan fonlar |
+| **Exposure snapshot'ları** — API cevabının hangi koşulda kalıcı snapshot'a yazılacağı | Yusuf Eren + Ahmet Emre | Geçmiş sonuçların saklanması |
 | **Karar 0008'in onayı** | Akif + Yusuf Eren | Run seçimi kuralı |
