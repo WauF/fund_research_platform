@@ -6,7 +6,7 @@ import Link from "next/link";
 import { Notice } from "@/components/Notice";
 import { StatusBadge } from "@/components/StatusBadge";
 import type { CorrectionField } from "@/lib/data/types";
-import type { Correction, Holding, IssueOut } from "@/lib/data/types";
+import type { Correction, Holding, IssueOut, ReportSummary } from "@/lib/data/types";
 import { formatFieldValue, isReviewed, latestCorrections } from "@/lib/corrections";
 import { CORRECTION_FIELD_LABELS, REPORT_KIND_LABELS, WEIGHT_BASIS_LABELS } from "@/lib/labels";
 import { formatDate, formatDateTime } from "@/lib/format";
@@ -25,6 +25,7 @@ export function RowPanel({
   corrections,
   correctionsMock,
   closeHref,
+  summary,
 }: {
   documentId: number;
   runId: string;
@@ -34,6 +35,8 @@ export function RowPanel({
   corrections: Correction[];
   correctionsMock: boolean;
   closeHref: string;
+  /** The report's totals: the correction form checks a typed weight against FPD and FTD. */
+  summary: ReportSummary | null;
 }) {
   const header = (
     <div className="flex items-start justify-between gap-3 border-b border-zinc-200 px-4 py-3">
@@ -140,7 +143,7 @@ export function RowPanel({
           </div>
         )}
 
-        <CorrectionForm documentId={documentId} runId={runId} row={row} />
+        <CorrectionForm documentId={documentId} runId={runId} row={row} summary={summary} />
         {canResolve && <ResolveForm documentId={documentId} runId={runId} rowNo={rowNo} />}
         {correctionsMock && (
           <p className="text-xs text-fuchsia-800">Düzeltmeler şu an mock: sunucu yeniden başlayınca silinir.</p>

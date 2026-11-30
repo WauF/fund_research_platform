@@ -241,6 +241,7 @@ async function Review({ params, searchParams }: Props) {
             corrections={corrections.filter((item) => item.row_no === selectedRow)}
             correctionsMock={mockCorrections}
             closeHref={href(documentId, { ...view, row: undefined })}
+            summary={summary}
           />
         )}
       </div>

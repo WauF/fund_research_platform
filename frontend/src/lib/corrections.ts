@@ -66,3 +66,36 @@ export function latestCorrections(corrections: Correction[]): Map<number, Partia
 export function isReviewed(corrections: Correction[], rowNo: number | null): boolean {
   return corrections.some((item) => item.row_no === rowNo);
 }
+
+/** What a weight is measured against: the row's own basis, in words a reviewer can check. */
+export function weightBasisText(basis: string): string {
+  switch (basis) {
+    case "total":
+      return "FTD: fonun toplam değerine göre";
+    case "portfolio":
+      return "FPD: fon portföy değerine göre";
+    default:
+      return "tabanı bilinmiyor";
+  }
+}
+
+/**
+ * A weight typed from the PDF's FPD column into a row stored on FTD (#44 review): the most
+ * visible percentage on the standard template is the FPD one, and look-through would use it as
+ * if it were FTD. Returns the two weights as fractions when the input matches the FPD weight
+ * (value / portfolio value) and not the FTD one (value / total value), else null.
+ */
+export function fpdSlip(
+  input: string,
+  value: string,
+  portfolioValue: string | null | undefined,
+  totalValue: string | null | undefined,
+): { fpd: number; ftd: number } | null {
+  const typed = Number(input);
+  const fpd = Number(value) / Number(portfolioValue);
+  const ftd = Number(value) / Number(totalValue);
+  if (![typed, fpd, ftd].every(Number.isFinite)) return null;
+  // Half a unit in the last place of a two-decimal percentage: 0,005 % = 0.00005.
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.00005;
+  return near(typed, fpd) && !near(typed, ftd) ? { fpd, ftd } : null;
+}
