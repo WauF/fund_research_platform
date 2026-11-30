@@ -1,0 +1,350 @@
+// Screen 2: review and correction (SPEC-0004, REQ-24 to REQ-28).
+import Link from "next/link";
+import { Suspense } from "react";
+
+import { CorrectedValue } from "@/components/review/CorrectedValue";
+import { RowPanel } from "@/components/review/RowPanel";
+import { RunSelector } from "@/components/review/RunSelector";
+import { SummaryCard } from "@/components/review/SummaryCard";
+import { DataError, Notice } from "@/components/Notice";
+import { StatusBadge } from "@/components/StatusBadge";
+import type { CorrectionField } from "@/lib/api/provisional";
+import { latestCorrections } from "@/lib/corrections";
+import {
+  getDocument,
+  getHoldings,
+  listCorrections,
+  listRuns,
+  mockedFeatures,
+  type Correction,
+  type Holding,
+  type IssueOut,
+  type RecordStatus,
+} from "@/lib/data";
+import { formatDate } from "@/lib/format";
+import { REPORT_KIND_LABELS, WEIGHT_BASIS_LABELS } from "@/lib/labels";
+import { firstParam, query } from "@/lib/url";
+
+type Props = PageProps<"/documents/[id]">;
+
+export default function ReviewPage(props: Props) {
+  return (
+    <Suspense fallback={<p className="text-sm text-zinc-500">Doküman yükleniyor…</p>}>
+      <Review {...props} />
+    </Suspense>
+  );
+}
+
+type View = { run?: string; status?: RecordStatus; row?: number };
+
+function href(documentId: number, view: View): string {
+  return `/documents/${documentId}${query({ run: view.run, status: view.status, row: view.row })}`;
+}
+
+async function Review({ params, searchParams }: Props) {
+  const documentId = Number((await params).id);
+  if (!Number.isInteger(documentId) || documentId < 1) {
+    return <Notice tone="warning" title="Doküman bulunamadı">Geçersiz doküman numarası.</Notice>;
+  }
+  const search = await searchParams;
+  const runParam = firstParam(search.run);
+  const statusParam = firstParam(search.status);
+  const status: RecordStatus | undefined =
+    statusParam === "needs_review" || statusParam === "ok" ? statusParam : undefined;
+  const rowParam = Number(firstParam(search.row));
+  const selectedRow = Number.isInteger(rowParam) && rowParam > 0 ? rowParam : undefined;
+
+  const [documentResult, runsResult] = await Promise.all([getDocument(documentId), listRuns(documentId)]);
+  if (!documentResult.ok) {
+    return documentResult.reason === "not_found" ? (
+      <Notice tone="warning" title="Doküman bulunamadı">
+        #{documentId}: {documentResult.message}
+      </Notice>
+    ) : (
+      <DataError what="Doküman" message={documentResult.message} />
+    );
+  }
+  const document = documentResult.data;
+  const title = (
+    <div>
+      <p className="text-xs text-zinc-500">
+        <Link href="/" className="hover:underline">
+          Dokümanlar
+        </Link>{" "}
+        / #{document.id}
+      </p>
+      <h1 className="text-xl font-semibold">{document.original_filename}</h1>
+    </div>
+  );
+  if (!runsResult.ok) {
+    return (
+      <div className="space-y-4">
+        {title}
+        <DataError what="Çıkarımlar" message={runsResult.message} />
+      </div>
+    );
+  }
+  const runs = runsResult.data;
+  if (runs.length === 0) {
+    return (
+      <div className="space-y-4">
+        {title}
+        <Notice title="Çıkarım yok">Bu doküman için henüz bir çıkarım çalışması yok.</Notice>
+      </div>
+    );
+  }
+
+  const runId = runParam ?? runs[0].id;
+  const [holdingsResult, correctionsResult, mocked] = await Promise.all([
+    getHoldings(documentId, { runId, status }),
+    listCorrections(documentId, runId),
+    mockedFeatures(),
+  ]);
+  const view: View = { run: runParam, status, row: selectedRow };
+
+  if (!holdingsResult.ok) {
+    return (
+      <div className="space-y-4">
+        {title}
+        <RunSelector runs={runs} selected={runId} baseHref={href(documentId, { status })} />
+        {holdingsResult.reason === "not_found" ? (
+          <Notice tone="warning" title="Çıkarım bulunamadı">
+            {holdingsResult.message}
+          </Notice>
+        ) : (
+          <DataError what="Satırlar" message={holdingsResult.message} />
+        )}
+      </div>
+    );
+  }
+
+  const { run, summary, holdings } = holdingsResult.data;
+  const corrections: Correction[] = correctionsResult.ok ? correctionsResult.data : [];
+  const correctedByRow = latestCorrections(corrections);
+  const issuesByRow = new Map<number, IssueOut[]>();
+  for (const issue of run.issues) {
+    if (issue.row_no === null || issue.row_no === undefined) continue;
+    issuesByRow.set(issue.row_no, [...(issuesByRow.get(issue.row_no) ?? []), issue]);
+  }
+  const reportIssues = run.issues.filter((issue) => issue.row_no === null || issue.row_no === undefined);
+
+  // The fund code and the period come from the summary, or from the first holding.
+  const source = summary ?? holdings[0];
+  const fundCode = source?.fund_code;
+
+  // The panel row can be outside the status filter: then read the full run.
+  let panelRow: Holding | undefined;
+  if (selectedRow !== undefined) {
+    panelRow = holdings.find((item) => item.row_no === selectedRow);
+    if (!panelRow && status) {
+      const all = await getHoldings(documentId, { runId: run.id });
+      if (all.ok) panelRow = all.data.holdings.find((item) => item.row_no === selectedRow);
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        {title}
+        {fundCode && (
+          <Link
+            href={`/funds/${fundCode}`}
+            className="rounded-md border border-sky-200 bg-sky-50 px-3 py-1.5 text-sm font-medium text-sky-800 hover:bg-sky-100"
+          >
+            Fon maruziyeti: {fundCode} →
+          </Link>
+        )}
+      </div>
+
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-2 rounded-lg border border-zinc-200 bg-white p-4 text-sm sm:grid-cols-4">
+        <Field label="Fon kodu" value={fundCode ?? "—"} mono />
+        <Field
+          label="Dönem"
+          value={source ? `${formatDate(source.period_start)} – ${formatDate(source.period_end)}` : "—"}
+        />
+        <Field label="Rapor türü" value={source ? (REPORT_KIND_LABELS[source.report_kind] ?? source.report_kind) : "—"} />
+        <div>
+          <dt className="text-xs text-zinc-500">Çıkarım</dt>
+          <dd className="mt-1">
+            <RunSelector runs={runs} selected={run.id} baseHref={href(documentId, { status })} />
+          </dd>
+        </div>
+      </dl>
+
+      <SummaryCard summary={summary} />
+
+      {!correctionsResult.ok && <DataError what="Düzeltmeler" message={correctionsResult.message} />}
+
+      {reportIssues.length > 0 && (
+        <Notice tone="warning" title={`Rapor düzeyinde ${reportIssues.length} sorun`}>
+          <ul className="list-disc space-y-1 pl-5">
+            {reportIssues.map((issue, index) => (
+              <li key={index}>
+                <code className="font-mono text-xs">{issue.code}</code>: {issue.message}
+              </li>
+            ))}
+          </ul>
+        </Notice>
+      )}
+
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        <span className="text-zinc-600">Satırlar:</span>
+        <FilterLink active={!status} href={href(documentId, { run: runParam })}>
+          Tümü ({run.holding_count})
+        </FilterLink>
+        <FilterLink active={status === "needs_review"} href={href(documentId, { run: runParam, status: "needs_review" })}>
+          İnceleme bekleyen
+        </FilterLink>
+        <span className="ml-auto flex items-center gap-2">
+          Çıkarım durumu: <StatusBadge status={run.status} />
+        </span>
+      </div>
+
+      <div className={selectedRow !== undefined ? "grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,560px)]" : ""}>
+        <HoldingsTable
+          holdings={holdings}
+          documentId={documentId}
+          view={view}
+          issuesByRow={issuesByRow}
+          correctedByRow={correctedByRow}
+          filtered={status !== undefined}
+        />
+        {selectedRow !== undefined && (
+          <RowPanel
+            key={`${run.id}:${selectedRow}`}
+            documentId={documentId}
+            runId={run.id}
+            rowNo={selectedRow}
+            row={panelRow}
+            issues={issuesByRow.get(selectedRow) ?? []}
+            corrections={corrections.filter((item) => item.row_no === selectedRow)}
+            correctionsMock={mocked.includes("corrections")}
+            closeHref={href(documentId, { ...view, row: undefined })}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Field({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+  return (
+    <div>
+      <dt className="text-xs text-zinc-500">{label}</dt>
+      <dd className={`mt-1 font-medium ${mono ? "font-mono" : ""}`}>{value}</dd>
+    </div>
+  );
+}
+
+function FilterLink({ active, href, children }: { active: boolean; href: string; children: React.ReactNode }) {
+  return (
+    <Link
+      href={href}
+      scroll={false}
+      aria-current={active ? "page" : undefined}
+      className={`rounded-full border px-3 py-1 ${active ? "border-zinc-900 bg-zinc-900 text-white" : "border-zinc-300 bg-white hover:bg-zinc-100"}`}
+    >
+      {children}
+    </Link>
+  );
+}
+
+function HoldingsTable({
+  holdings,
+  documentId,
+  view,
+  issuesByRow,
+  correctedByRow,
+  filtered,
+}: {
+  holdings: Holding[];
+  documentId: number;
+  view: View;
+  issuesByRow: Map<number, IssueOut[]>;
+  correctedByRow: Map<number, Partial<Record<CorrectionField, Correction>>>;
+  filtered: boolean;
+}) {
+  if (holdings.length === 0) {
+    return (
+      <Notice title={filtered ? "İnceleme bekleyen satır yok" : "Satır yok"}>
+        {filtered ? "Bu çıkarımda inceleme bekleyen satır yok." : "Bu çıkarımda satır yok."}
+      </Notice>
+    );
+  }
+  const head = "px-2 py-2 font-medium";
+  return (
+    <div className="min-w-0 overflow-x-auto rounded-lg border border-zinc-200 bg-white">
+      <table className="w-full whitespace-nowrap text-left text-sm">
+        <thead className="border-b border-zinc-200 bg-zinc-50 text-xs text-zinc-500">
+          <tr>
+            <th className={`${head} text-right`}>Satır</th>
+            <th className={head}>Ad</th>
+            <th className={head}>Varlık türü</th>
+            <th className={head}>ISIN</th>
+            <th className={head}>Fon kodu</th>
+            <th className={`${head} text-right`}>Değer (TL)</th>
+            <th className={`${head} text-right`}>Ağırlık (%)</th>
+            <th className={head}>Taban</th>
+            <th className={head}>Durum</th>
+            <th className={`${head} text-right`}>Sorun</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-zinc-100">
+          {holdings.map((row) => {
+            const issues = issuesByRow.get(row.row_no) ?? [];
+            const corrected = correctedByRow.get(row.row_no) ?? {};
+            const selected = view.row === row.row_no;
+            const rowHref = href(documentId, { ...view, row: row.row_no });
+            const background = selected
+              ? "bg-sky-50 outline-2 -outline-offset-2 outline-sky-400"
+              : row.status === "needs_review"
+                ? "bg-amber-50 hover:bg-amber-100"
+                : "hover:bg-zinc-50";
+            const cell = (field: CorrectionField, align = "") => (
+              <td className={`px-2 py-1.5 ${align}`}>
+                <Link href={rowHref} scroll={false} className="block">
+                  <CorrectedValue field={field} value={row[field] ?? null} correction={corrected[field]} />
+                </Link>
+              </td>
+            );
+            return (
+              <tr key={row.row_no} className={`cursor-pointer ${background}`} aria-selected={selected}>
+                <td className="px-2 py-1.5 text-right tabular-nums text-zinc-500">
+                  <Link href={rowHref} scroll={false} className="block">
+                    {row.row_no}
+                  </Link>
+                </td>
+                <td className="max-w-64 px-2 py-1.5 font-medium">
+                  <Link href={rowHref} scroll={false} className="block truncate" title={row.name}>
+                    {row.name}
+                  </Link>
+                </td>
+                {cell("asset_type")}
+                {cell("isin", "font-mono text-xs")}
+                {cell("held_fund_code", "font-mono text-xs")}
+                {cell("value", "text-right tabular-nums")}
+                {cell("weight", "text-right tabular-nums")}
+                <td className="px-2 py-1.5 text-xs text-zinc-600" title={row.weight_basis}>
+                  {WEIGHT_BASIS_LABELS[row.weight_basis] ?? row.weight_basis}
+                </td>
+                <td className="px-2 py-1.5">
+                  <StatusBadge status={row.status} />
+                </td>
+                <td className="px-2 py-1.5 text-right tabular-nums">
+                  {issues.length > 0 ? (
+                    <span className="font-semibold text-amber-700">{issues.length}</span>
+                  ) : (
+                    <span className="text-zinc-400">0</span>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="border-t border-zinc-100 px-3 py-2 text-xs text-zinc-500">
+        Ayrıntı, PDF sayfası ve düzeltme için bir satıra tıklayın.
+      </p>
+    </div>
+  );
+}

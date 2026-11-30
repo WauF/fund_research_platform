@@ -1,0 +1,296 @@
+{
+  "root_fund": "FA",
+  "reference_date": "2026-09-30",
+  "weight_basis": "total",
+  "status": "ready",
+  "params": {
+    "cutoff": 0.0005,
+    "top_k_paths": 5
+  },
+  "inputs": [
+    {
+      "fund_code": "FA",
+      "period_end": "2026-09-30",
+      "extraction_run_id": null,
+      "document_id": null
+    },
+    {
+      "fund_code": "FB",
+      "period_end": "2026-09-30",
+      "extraction_run_id": null,
+      "document_id": null
+    },
+    {
+      "fund_code": "FC",
+      "period_end": "2026-09-30",
+      "extraction_run_id": null,
+      "document_id": null
+    },
+    {
+      "fund_code": "FD",
+      "period_end": null,
+      "extraction_run_id": null,
+      "document_id": null
+    }
+  ],
+  "total": 1.0,
+  "coverage": 0.972,
+  "max_date_gap_days": 0,
+  "exposures": [
+    {
+      "key": "ISIN:TRAASELS91H2",
+      "kind": "asset",
+      "label": "ASELSAN",
+      "asset_type": "equity",
+      "isin": "TRAASELS91H2",
+      "fund_code": null,
+      "currency": "TRY",
+      "weight": 0.5,
+      "paths": [
+        {
+          "path": [
+            "FUND:FA",
+            "ISIN:TRAASELS91H2"
+          ],
+          "weight": 0.3
+        },
+        {
+          "path": [
+            "FUND:FA",
+            "FUND:FB",
+            "ISIN:TRAASELS91H2"
+          ],
+          "weight": 0.2
+        }
+      ]
+    },
+    {
+      "key": "ISIN:TRATUPRS91E8",
+      "kind": "asset",
+      "label": "TUPRAS",
+      "asset_type": "equity",
+      "isin": "TRATUPRS91E8",
+      "fund_code": null,
+      "currency": "TRY",
+      "weight": 0.204,
+      "paths": [
+        {
+          "path": [
+            "FUND:FA",
+            "FUND:FB",
+            "ISIN:TRATUPRS91E8"
+          ],
+          "weight": 0.12
+        },
+        {
+          "path": [
+            "FUND:FA",
+            "FUND:FC",
+            "ISIN:TRATUPRS91E8"
+          ],
+          "weight": 0.06
+        },
+        {
+          "path": [
+            "FUND:FA",
+            "FUND:FB",
+            "FUND:FC",
+            "ISIN:TRATUPRS91E8"
+          ],
+          "weight": 0.024
+        }
+      ]
+    },
+    {
+      "key": "NAME:TR DEVLET TAHVILI",
+      "kind": "asset",
+      "label": "TR Devlet Tahvili",
+      "asset_type": "bond",
+      "isin": null,
+      "fund_code": null,
+      "currency": "TRY",
+      "weight": 0.168,
+      "paths": [
+        {
+          "path": [
+            "FUND:FA",
+            "FUND:FC",
+            "NAME:TR DEVLET TAHVILI"
+          ],
+          "weight": 0.12
+        },
+        {
+          "path": [
+            "FUND:FA",
+            "FUND:FB",
+            "FUND:FC",
+            "NAME:TR DEVLET TAHVILI"
+          ],
+          "weight": 0.048
+        }
+      ]
+    },
+    {
+      "key": "CASH:TRY",
+      "kind": "asset",
+      "label": "TL Mevduat",
+      "asset_type": "cash",
+      "isin": null,
+      "fund_code": null,
+      "currency": "TRY",
+      "weight": 0.1,
+      "paths": [
+        {
+          "path": [
+            "FUND:FA",
+            "CASH:TRY"
+          ],
+          "weight": 0.1
+        }
+      ]
+    },
+    {
+      "key": "FUND:FD",
+      "kind": "unresolved",
+      "label": "Fund D",
+      "asset_type": "fund",
+      "isin": null,
+      "fund_code": "FD",
+      "currency": "TRY",
+      "weight": 0.028,
+      "paths": [
+        {
+          "path": [
+            "FUND:FA",
+            "FUND:FC",
+            "FUND:FD"
+          ],
+          "weight": 0.02
+        },
+        {
+          "path": [
+            "FUND:FA",
+            "FUND:FB",
+            "FUND:FC",
+            "FUND:FD"
+          ],
+          "weight": 0.008
+        }
+      ]
+    }
+  ],
+  "unresolved": [
+    {
+      "fund_code": "FD",
+      "weight": 0.028,
+      "reason": "no_report"
+    }
+  ],
+  "review_rows": [],
+  "cycles": [],
+  "warnings": [],
+  "graph": {
+    "nodes": [
+      {
+        "key": "CASH:TRY",
+        "kind": "leaf",
+        "label": "TL Mevduat",
+        "unresolved": false
+      },
+      {
+        "key": "FUND:FA",
+        "kind": "fund",
+        "label": "FA",
+        "unresolved": false
+      },
+      {
+        "key": "FUND:FB",
+        "kind": "fund",
+        "label": "Fund B",
+        "unresolved": false
+      },
+      {
+        "key": "FUND:FC",
+        "kind": "fund",
+        "label": "Fund C",
+        "unresolved": false
+      },
+      {
+        "key": "FUND:FD",
+        "kind": "fund",
+        "label": "Fund D",
+        "unresolved": true
+      },
+      {
+        "key": "ISIN:TRAASELS91H2",
+        "kind": "leaf",
+        "label": "ASELSAN",
+        "unresolved": false
+      },
+      {
+        "key": "ISIN:TRATUPRS91E8",
+        "kind": "leaf",
+        "label": "TUPRAS",
+        "unresolved": false
+      },
+      {
+        "key": "NAME:TR DEVLET TAHVILI",
+        "kind": "leaf",
+        "label": "TR Devlet Tahvili",
+        "unresolved": false
+      }
+    ],
+    "edges": [
+      {
+        "source": "FUND:FA",
+        "target": "CASH:TRY",
+        "weight": 0.1
+      },
+      {
+        "source": "FUND:FA",
+        "target": "FUND:FB",
+        "weight": 0.4
+      },
+      {
+        "source": "FUND:FA",
+        "target": "FUND:FC",
+        "weight": 0.2
+      },
+      {
+        "source": "FUND:FA",
+        "target": "ISIN:TRAASELS91H2",
+        "weight": 0.3
+      },
+      {
+        "source": "FUND:FB",
+        "target": "FUND:FC",
+        "weight": 0.2
+      },
+      {
+        "source": "FUND:FB",
+        "target": "ISIN:TRAASELS91H2",
+        "weight": 0.5
+      },
+      {
+        "source": "FUND:FB",
+        "target": "ISIN:TRATUPRS91E8",
+        "weight": 0.3
+      },
+      {
+        "source": "FUND:FC",
+        "target": "FUND:FD",
+        "weight": 0.1
+      },
+      {
+        "source": "FUND:FC",
+        "target": "ISIN:TRATUPRS91E8",
+        "weight": 0.3
+      },
+      {
+        "source": "FUND:FC",
+        "target": "NAME:TR DEVLET TAHVILI",
+        "weight": 0.6
+      }
+    ]
+  }
+}
