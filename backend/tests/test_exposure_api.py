@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy.orm import Session, sessionmaker
 
-from schemas.holding import AssetType, Holding, ReportKind, Status, WeightBasis
+from schemas.holding import AssetType, Holding, ReportKind, ReportSummary, Status, WeightBasis
 from storage import corrections, documents, extractions
 from storage.models import CorrectionField
 
@@ -64,19 +64,34 @@ def _save(
     marker: str,
     *,
     issues: list[dict] | None = None,
+    summary_values: tuple[str, str] | None = None,
 ):
     run_id = uuid4()
     holdings = [
         _holding(run_id, code, period_end, row_no, **fields)
         for row_no, fields in enumerate(rows, start=1)
     ]
+    summary = None
+    if summary_values:
+        portfolio_value, total_value = summary_values
+        summary = ReportSummary(
+            fund_code=code,
+            period_start=period_end.replace(day=1),
+            period_end=period_end,
+            report_kind=ReportKind.MONTHLY,
+            page=2,
+            quote="Fon toplam değer tablosu",
+            extraction_run_id=run_id,
+            portfolio_value=Decimal(portfolio_value),
+            total_value=Decimal(total_value),
+        )
     return extractions.save_extraction_run(
         session,
         run_id=run_id,
         document_id=_document(session, code, marker),
         model="baseline",
         holdings=holdings,
-        summary=None,
+        summary=summary,
         issues=issues or [],
     )
 
@@ -292,6 +307,46 @@ def test_only_successful_runs_are_used_and_missing_root_is_404(client, session) 
     missing = client.get("/funds/FX/exposure")
     assert missing.status_code == 404
     assert "başarılı extraction run" in missing.json()["detail"]
+
+
+def test_missing_comparison_report_keeps_root_exposure_available(client, session) -> None:
+    _save(
+        session,
+        "FA",
+        date(2026, 9, 30),
+        [{"name": "Kök varlık", "asset_type": AssetType.OTHER, "weight": "1"}],
+        "l",
+    )
+
+    response = client.get("/funds/FA/exposure", params={"compare_with": "FX"})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["root_fund"] == "FA"
+    assert body["overlap"] is None
+    assert body["warnings"] == [
+        "FX için inceleme sonrası başarılı rapor yok; overlap hesaplanamadı."
+    ]
+
+
+def test_fund_level_residual_makes_report_total_explicit(client, session) -> None:
+    _save(
+        session,
+        "FA",
+        date(2026, 9, 30),
+        [{"name": "Portföy varlığı", "asset_type": AssetType.OTHER, "weight": "0.8"}],
+        "m",
+        summary_values=("80", "100"),
+    )
+
+    body = client.get("/funds/FA/exposure", params={"include_graph": True}).json()
+
+    weights = {row["key"]: row["weight"] for row in body["exposures"]}
+    residual = "NAME:FA FON DUZEYI DIGER VARLIK VE YUKUMLULUKLER"
+    assert body["total"] == pytest.approx(1.0)
+    assert weights == pytest.approx({"NAME:PORTFÖY VARLIĞI": 0.8, residual: 0.2})
+    labels = {row["key"]: row["label"] for row in body["exposures"]}
+    assert labels[residual] == "Fon düzeyi diğer varlık ve yükümlülükler (FA)"
 
 
 def test_review_resolution_makes_a_flagged_run_available_to_exposure(client, session) -> None:

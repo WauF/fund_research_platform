@@ -278,14 +278,25 @@ def get_fund_exposure(
     """Doğrulanmış run'lardan look-through, matris kontrolü, HHI ve isteğe bağlı overlap üret."""
     try:
         inputs = build_fund_graph(session, fund_code)
-        compare_inputs = build_fund_graph(session, compare_with) if compare_with else None
     except ExposureNotFoundError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+
+    compare_inputs = None
+    compare_warning = None
+    if compare_with:
+        try:
+            compare_inputs = build_fund_graph(session, compare_with)
+        except ExposureNotFoundError:
+            compare_warning = (
+                f"{compare_with} için inceleme sonrası başarılı rapor yok; overlap hesaplanamadı."
+            )
 
     root = f"FUND:{fund_code}"
     result = look_through(inputs.graph, root, top_k_paths=top_k_paths, cutoff=cutoff)
     analytics, exact = _analytics(inputs, root)
     warnings = list(result.warnings)
+    if compare_warning:
+        warnings.append(compare_warning)
     if result.cycles:
         warnings.append(
             f"Graf {len(result.cycles)} fon döngüsü içeriyor; sonuç yakınsama ile çözüldü."
