@@ -145,8 +145,8 @@ cd ../frontend
 npm run gen:api
 ```
 
-Henüz backend'de olmayan uç noktaların (PDF, düzeltmeler, maruziyet) geçici tipleri
-`frontend/src/lib/api/provisional.ts` içindedir.
+Düzeltme ekranının #44 ile tamamlanacak geçici frontend sözleşmesi
+`frontend/src/lib/api/provisional.ts` içindedir; PDF ve exposure tipleri OpenAPI'den üretilir.
 
 ## Çalışma kuralları
 

@@ -1,6 +1,6 @@
 // Provisional: replace with generated types when the endpoint exists (SPEC-0004, REQ-14).
 //
-// Contracts of endpoints that the backend does not have yet:
+// Temporary frontend contract until the review screen switches to the generated correction types:
 //   GET  /documents/{id}/runs/{run_id}/corrections                (REQ-11)
 //   POST /documents/{id}/runs/{run_id}/holdings/{row_no}/corrections
 // Exposure is now a real backend endpoint and comes from the generated OpenAPI types.

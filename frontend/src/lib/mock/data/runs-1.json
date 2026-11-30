@@ -5,6 +5,7 @@
     "model": "baseline",
     "prompt_version": null,
     "status": "ok",
+    "effective_status": "ok",
     "issues": [],
     "holding_count": 23,
     "created_at": "2026-11-29T09:58:19.348474"

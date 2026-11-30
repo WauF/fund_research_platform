@@ -157,6 +157,48 @@
         }
       }
     },
+    "/documents/{document_id}/pdf": {
+      "get": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Get Pdf",
+        "description": "The document's PDF, streamed from object storage, for the review screen (REQ-10).\n\nA file in the KAP wrapper is served without it (decision 0011): the stored object stays as\nuploaded, so its hash still matches data/corpus.csv, but a client gets a strict PDF and does\nnot have to rely on a reader skipping 27 bytes of Java serialization.",
+        "operationId": "get_pdf_documents__document_id__pdf_get",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The PDF",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "404": {
+            "description": "No such document"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/documents/{document_id}/runs": {
       "get": {
         "tags": [
@@ -210,7 +252,7 @@
           "extractions"
         ],
         "summary": "Get Holdings",
-        "description": "Holdings and report summary of one extraction run of a document.\n\nWithout run_id the latest run is served, also when it needs review: the response's run.status\nand each record's status say so. Pass only_ok=true to get the latest run that passed\nvalidation instead.",
+        "description": "Holdings and report summary of one extraction run of a document.\n\nWithout run_id the latest run is served, also when it needs review: the response's run.status\nand each record's status say so. Pass only_ok=true to get the latest run that passed\nvalidation instead (or that a reviewer cleared).\n\neffective=true serves the records after review: corrected fields carry their new values and\nresolved records count as ok. Without it the records are served exactly as extracted; the\ncorrections are listed at .../runs/{run_id}/corrections.",
         "operationId": "get_holdings_documents__document_id__holdings_get",
         "parameters": [
           {
@@ -270,6 +312,18 @@
               "title": "Status"
             },
             "description": "Only holdings with this status"
+          },
+          {
+            "name": "effective",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Records after review: corrections applied, resolved rows ok (#33)",
+              "default": false,
+              "title": "Effective"
+            },
+            "description": "Records after review: corrections applied, resolved rows ok (#33)"
           }
         ],
         "responses": {
@@ -285,6 +339,290 @@
           },
           "404": {
             "description": "No such document or run"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{document_id}/runs/{run_id}/corrections": {
+      "get": {
+        "tags": [
+          "corrections"
+        ],
+        "summary": "List Corrections",
+        "description": "Every correction and resolution of a run, oldest first.",
+        "operationId": "list_corrections_documents__document_id__runs__run_id__corrections_get",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CorrectionOut"
+                  },
+                  "title": "Response List Corrections Documents  Document Id  Runs  Run Id  Corrections Get"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such document, run or row"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{document_id}/runs/{run_id}/holdings/{row_no}/corrections": {
+      "post": {
+        "tags": [
+          "corrections"
+        ],
+        "summary": "Add Correction",
+        "description": "Correct one field of one row. The extracted row is kept; the correction is a new record.",
+        "operationId": "add_correction_documents__document_id__runs__run_id__holdings__row_no__corrections_post",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "row_no",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "Row No"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorrectionOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such document, run or row"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{document_id}/runs/{run_id}/holdings/{row_no}/resolutions": {
+      "post": {
+        "tags": [
+          "corrections"
+        ],
+        "summary": "Resolve Row",
+        "description": "Resolve a row's issues with a note, changing nothing: the stored row is right as is.",
+        "operationId": "resolve_row_documents__document_id__runs__run_id__holdings__row_no__resolutions_post",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "row_no",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "Row No"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorrectionOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such document, run or row"
+          },
+          "409": {
+            "description": "Nothing to resolve there"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{document_id}/runs/{run_id}/resolutions": {
+      "post": {
+        "tags": [
+          "corrections"
+        ],
+        "summary": "Resolve Report",
+        "description": "Resolve the report-level issues of a run (row_no None) with a note, changing nothing.",
+        "operationId": "resolve_report_documents__document_id__runs__run_id__resolutions_post",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorrectionOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such document, run or row"
+          },
+          "409": {
+            "description": "Nothing to resolve there"
           },
           "422": {
             "description": "Validation Error",
@@ -400,7 +738,7 @@
     "/health": {
       "get": {
         "summary": "Health",
-        "description": "Liveness probe for Docker, CI smoke tests and the deploy check.",
+        "description": "Liveness probe for Docker, CI smoke tests and the deploy check.\n\nversion is the image's build version, so the deploy check can tell which release is running.",
         "operationId": "health_health_get",
         "responses": {
           "200": {
@@ -451,6 +789,130 @@
           "file"
         ],
         "title": "Body_upload_document_documents_post"
+      },
+      "CorrectionField": {
+        "type": "string",
+        "enum": [
+          "value",
+          "weight",
+          "isin",
+          "held_fund_code",
+          "asset_type"
+        ],
+        "title": "CorrectionField",
+        "description": "Holding fields a reviewer may correct (frontend: provisional.ts, CORRECTION_FIELDS)."
+      },
+      "CorrectionInput": {
+        "properties": {
+          "note": {
+            "type": "string",
+            "minLength": 3,
+            "title": "Note",
+            "description": "Why: what the reviewer checked in the PDF"
+          },
+          "created_by": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 2,
+            "title": "Created By",
+            "description": "Reviewer's name"
+          },
+          "field": {
+            "$ref": "#/components/schemas/CorrectionField"
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Value",
+            "description": "New value as the API writes it: decimals as '0.0572', weight as a fraction in the row's stored weight_basis, asset_type as its value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "note",
+          "created_by",
+          "field",
+          "value"
+        ],
+        "title": "CorrectionInput"
+      },
+      "CorrectionOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "row_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row No",
+            "description": "None: a resolution of the report as a whole"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CorrectionField"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None: a resolution, nothing was changed"
+          },
+          "old_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Value"
+          },
+          "new_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Value"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          },
+          "created_by": {
+            "type": "string",
+            "title": "Created By"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "row_no",
+          "field",
+          "old_value",
+          "new_value",
+          "note",
+          "created_by",
+          "created_at"
+        ],
+        "title": "CorrectionOut"
       },
       "DocumentOut": {
         "properties": {
@@ -1361,6 +1823,29 @@
         "title": "ReportSummary",
         "description": "Fund total value table (section IV). The total tolerance check relies on these.\n\nSome reports print liabilities as a positive number (Garanti, Ziraat); here they are always\nzero or negative. Fixing the sign is the parser's job."
       },
+      "ReviewInput": {
+        "properties": {
+          "note": {
+            "type": "string",
+            "minLength": 3,
+            "title": "Note",
+            "description": "Why: what the reviewer checked in the PDF"
+          },
+          "created_by": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 2,
+            "title": "Created By",
+            "description": "Reviewer's name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "note",
+          "created_by"
+        ],
+        "title": "ReviewInput"
+      },
       "ReviewRowOut": {
         "properties": {
           "fund_code": {
@@ -1413,6 +1898,9 @@
           "status": {
             "$ref": "#/components/schemas/Status"
           },
+          "effective_status": {
+            "$ref": "#/components/schemas/Status"
+          },
           "issues": {
             "items": {
               "$ref": "#/components/schemas/IssueOut"
@@ -1437,6 +1925,7 @@
           "model",
           "prompt_version",
           "status",
+          "effective_status",
           "issues",
           "holding_count",
           "created_at"

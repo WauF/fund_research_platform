@@ -5,6 +5,7 @@
     "model": "baseline",
     "prompt_version": null,
     "status": "needs_review",
+    "effective_status": "needs_review",
     "issues": [
       {
         "code": "weight_value_mismatch",
