@@ -146,7 +146,9 @@ export function saveCorrection(
 
 export function getExposure(
   fundCode: string,
-  options: { includeGraph: boolean },
+  options: { includeGraph: boolean; compareWith?: string },
 ): Promise<Result<ExposureResponse>> {
-  return json(`/funds/${encodeURIComponent(fundCode)}/exposure?include_graph=${options.includeGraph}`);
+  const params = new URLSearchParams({ include_graph: String(options.includeGraph) });
+  if (options.compareWith) params.set("compare_with", options.compareWith);
+  return json(`/funds/${encodeURIComponent(fundCode)}/exposure?${params}`);
 }

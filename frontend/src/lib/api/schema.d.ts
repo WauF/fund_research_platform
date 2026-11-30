@@ -19,7 +19,9 @@ export interface paths {
         put?: never;
         /**
          * Upload Document
-         * @description Upload a PDF. 201 if new; 200 with the existing record if the same content was seen.
+         * @description Upload a PDF, plain or in the KAP wrapper (decision 0011).
+         *
+         *     201 if new; 200 with the existing record if the same content was seen.
          */
         post: operations["upload_document_documents_post"];
         delete?: never;
@@ -81,6 +83,26 @@ export interface paths {
          *     validation instead.
          */
         get: operations["get_holdings_documents__document_id__holdings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/funds/{fund_code}/exposure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Fund Exposure
+         * @description Doğrulanmış run'lardan look-through, matris kontrolü, HHI ve isteğe bağlı overlap üret.
+         */
+        get: operations["get_fund_exposure_funds__fund_code__exposure_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -152,10 +174,148 @@ export interface components {
             /** Offset */
             offset: number;
         };
+        /** ExposureAnalytics */
+        ExposureAnalytics: {
+            method_comparison: components["schemas"]["MethodComparisonOut"];
+            hhi: components["schemas"]["HhiOut"];
+        };
+        /** ExposureGraph */
+        ExposureGraph: {
+            /** Nodes */
+            nodes: components["schemas"]["GraphNode"][];
+            /** Edges */
+            edges: components["schemas"]["GraphEdge"][];
+        };
+        /** ExposureInput */
+        ExposureInput: {
+            /** Fund Code */
+            fund_code: string;
+            /** Period End */
+            period_end: string | null;
+            /** Extraction Run Id */
+            extraction_run_id: string | null;
+            /** Document Id */
+            document_id: number | null;
+        };
+        /** ExposureOut */
+        ExposureOut: {
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "asset" | "unresolved" | "cut_off";
+            /** Label */
+            label: string;
+            asset_type: components["schemas"]["AssetType"] | null;
+            /** Isin */
+            isin: string | null;
+            /** Fund Code */
+            fund_code: string | null;
+            /** Currency */
+            currency: string | null;
+            /** Weight */
+            weight: number;
+            /** Paths */
+            paths: components["schemas"]["ExposurePath"][];
+        };
+        /** ExposureParams */
+        ExposureParams: {
+            /** Cutoff */
+            cutoff: number;
+            /** Top K Paths */
+            top_k_paths: number;
+            /** Compare With */
+            compare_with: string | null;
+        };
+        /** ExposurePath */
+        ExposurePath: {
+            /** Path */
+            path: string[];
+            /** Weight */
+            weight: number;
+        };
+        /** ExposureResponse */
+        ExposureResponse: {
+            /** Root Fund */
+            root_fund: string;
+            /** Reference Date */
+            reference_date: string | null;
+            weight_basis: components["schemas"]["WeightBasis"] | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "not_ready";
+            params: components["schemas"]["ExposureParams"];
+            /** Inputs */
+            inputs: components["schemas"]["ExposureInput"][];
+            /** Total */
+            total: number;
+            /** Coverage */
+            coverage: number;
+            /** Max Date Gap Days */
+            max_date_gap_days: number | null;
+            /** Exposures */
+            exposures: components["schemas"]["ExposureOut"][];
+            /** Unresolved */
+            unresolved: components["schemas"]["UnresolvedFund"][];
+            /** Review Rows */
+            review_rows: components["schemas"]["ReviewRowOut"][];
+            /** Cycles */
+            cycles: string[][];
+            /** Warnings */
+            warnings: string[];
+            graph: components["schemas"]["ExposureGraph"] | null;
+            analytics: components["schemas"]["ExposureAnalytics"];
+            overlap: components["schemas"]["FundOverlapOut"] | null;
+        };
+        /** FundOverlapOut */
+        FundOverlapOut: {
+            /** Fund Code */
+            fund_code: string;
+            /** Score */
+            score: number;
+            /** Shared */
+            shared: components["schemas"]["SharedPosition"][];
+        };
+        /** GraphEdge */
+        GraphEdge: {
+            /** Source */
+            source: string;
+            /** Target */
+            target: string;
+            /** Weight */
+            weight: number;
+        };
+        /** GraphNode */
+        GraphNode: {
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "fund" | "leaf";
+            /** Label */
+            label: string;
+            /** Unresolved */
+            unresolved: boolean;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** HhiOut */
+        HhiOut: {
+            /** Direct */
+            direct: number;
+            /** Lookthrough */
+            lookthrough: number;
+            /** Change */
+            change: number;
         };
         /**
          * Holding
@@ -222,11 +382,12 @@ export interface components {
             nominal?: string | null;
             /**
              * Value
-             * @description Total value of the row, in currency; negative if short
+             * @description Total value of the row in the report's valuation currency (TL), not in currency; negative if short (decision 0010)
              */
             value: string;
             /**
              * Currency
+             * @description Currency of the instrument as printed (ISO 4217); value is in TL, not in this currency
              * @default TRY
              */
             currency: string;
@@ -252,6 +413,19 @@ export interface components {
             message: string;
             /** Row No */
             row_no?: number | null;
+        };
+        /** MethodComparisonOut */
+        MethodComparisonOut: {
+            /** Matches */
+            matches: boolean;
+            /** Tolerance */
+            tolerance: number;
+            /** Max Abs Difference */
+            max_abs_difference: number;
+            /** Recursive Total */
+            recursive_total: number;
+            /** Matrix Total */
+            matrix_total: number;
         };
         /**
          * ReportKind
@@ -335,9 +509,19 @@ export interface components {
             total_value: string;
             /**
              * Currency
+             * @description Valuation currency of the report; TRY for every KAP report so far
              * @default TRY
              */
             currency: string;
+        };
+        /** ReviewRowOut */
+        ReviewRowOut: {
+            /** Fund Code */
+            fund_code: string;
+            /** Period End */
+            period_end: string;
+            /** Row No */
+            row_no: number;
         };
         /** RunOut */
         RunOut: {
@@ -363,11 +547,32 @@ export interface components {
              */
             created_at: string;
         };
+        /** SharedPosition */
+        SharedPosition: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Weight */
+            weight: number;
+        };
         /**
          * Status
          * @enum {string}
          */
         Status: "ok" | "needs_review";
+        /** UnresolvedFund */
+        UnresolvedFund: {
+            /** Fund Code */
+            fund_code: string;
+            /** Weight */
+            weight: number;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "no_report" | "below_cutoff";
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -566,6 +771,49 @@ export interface operations {
                 };
             };
             /** @description No such document or run */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_fund_exposure_funds__fund_code__exposure_get: {
+        parameters: {
+            query?: {
+                include_graph?: boolean;
+                cutoff?: number;
+                top_k_paths?: number;
+                compare_with?: string | null;
+            };
+            header?: never;
+            path: {
+                fund_code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExposureResponse"];
+                };
+            };
+            /** @description No successful report for the fund */
             404: {
                 headers: {
                     [name: string]: unknown;

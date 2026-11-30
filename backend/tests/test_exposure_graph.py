@@ -127,6 +127,50 @@ def test_duplicate_edges_are_summed() -> None:
     assert graph["FUND:FA"]["ISIN:TRAASELS91H2"]["weight"] == pytest.approx(0.15)
 
 
+def test_grouped_cash_uses_a_generic_label_and_keeps_metadata() -> None:
+    holdings = [
+        make_holding(
+            row_no=1,
+            asset_type=AssetType.DEPOSIT,
+            isin=None,
+            name="A Bankası Vadeli Mevduat",
+            weight=Decimal("0.03"),
+        ),
+        make_holding(
+            row_no=2,
+            asset_type=AssetType.CASH,
+            isin=None,
+            name="VİOP Nakit Teminatı",
+            weight=Decimal("0.02"),
+        ),
+    ]
+
+    graph = build_graph(holdings)
+
+    assert graph.nodes["CASH:TRY"]["label"] == "Nakit ve mevduat (TRY)"
+    assert graph.nodes["CASH:TRY"]["currency"] == "TRY"
+    assert graph["FUND:FA"]["CASH:TRY"]["weight"] == pytest.approx(0.05)
+
+
+def test_bond_with_isin_uses_isin_as_the_stable_label() -> None:
+    bond = make_holding(
+        asset_type=AssetType.BOND,
+        isin="TRT061228T16",
+        name="T.C. Hazine ve Maliye Bakanlığı",
+    )
+
+    graph = build_graph([bond])
+
+    assert graph.nodes["ISIN:TRT061228T16"] == {
+        "kind": "leaf",
+        "label": "TRT061228T16",
+        "asset_type": "bond",
+        "isin": "TRT061228T16",
+        "currency": "TRY",
+        "unresolved": False,
+    }
+
+
 def test_empty_holdings_returns_empty_graph() -> None:
     graph = build_graph([])
     assert graph.number_of_nodes() == 0

@@ -5,7 +5,7 @@
 import { useEffect, useRef } from "react";
 import { DataSet, Network, type Edge, type Node, type Options } from "vis-network/standalone/esm/vis-network";
 
-import type { Exposure, ExposureGraph as Graph } from "@/lib/api/provisional";
+import type { Exposure, ExposureGraph as Graph } from "@/lib/data";
 import { formatPercent } from "@/lib/format";
 
 type Style = { background: string; border: string; dashed: boolean; font: string };

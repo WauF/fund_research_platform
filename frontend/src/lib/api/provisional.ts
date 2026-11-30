@@ -3,12 +3,7 @@
 // Contracts of endpoints that the backend does not have yet:
 //   GET  /documents/{id}/runs/{run_id}/corrections                (REQ-11)
 //   POST /documents/{id}/runs/{run_id}/holdings/{row_no}/corrections
-//   GET  /funds/{fund_code}/exposure?include_graph=true|false     (REQ-12, SPEC-0003 §5.2)
-
-import type { components } from "./schema";
-
-type AssetType = components["schemas"]["AssetType"];
-type WeightBasis = components["schemas"]["WeightBasis"];
+// Exposure is now a real backend endpoint and comes from the generated OpenAPI types.
 
 // --- Corrections (REQ-11) ---
 
@@ -30,86 +25,4 @@ export type Correction = {
   new_value: string;
   note: string;
   created_at: string;
-};
-
-// --- Exposure (REQ-12, SPEC-0003 §5.2). Weights are JSON numbers here, not strings. ---
-
-export type ExposureParams = {
-  cutoff: number;
-  top_k_paths: number;
-};
-
-export type ExposureInput = {
-  fund_code: string;
-  period_end: string | null;
-  extraction_run_id: string | null;
-  document_id: number | null;
-};
-
-export type ExposurePath = {
-  /** Node keys, root first, leaf last. */
-  path: string[];
-  weight: number;
-};
-
-export type ExposureKind = "asset" | "unresolved" | "cut_off";
-
-export type Exposure = {
-  key: string;
-  kind: ExposureKind;
-  label: string;
-  asset_type: AssetType | null;
-  isin: string | null;
-  fund_code: string | null;
-  currency: string | null;
-  weight: number;
-  paths: ExposurePath[];
-};
-
-export type UnresolvedFund = {
-  fund_code: string;
-  weight: number;
-  reason: "no_report" | "below_cutoff";
-};
-
-export type ReviewRowOut = {
-  fund_code: string;
-  period_end: string;
-  row_no: number;
-};
-
-export type GraphNode = {
-  key: string;
-  kind: "fund" | "leaf";
-  label: string;
-  unresolved: boolean;
-};
-
-export type GraphEdge = {
-  source: string;
-  target: string;
-  weight: number;
-};
-
-export type ExposureGraph = {
-  nodes: GraphNode[];
-  edges: GraphEdge[];
-};
-
-export type ExposureResponse = {
-  root_fund: string;
-  reference_date: string | null;
-  weight_basis: WeightBasis | null;
-  status: "ready" | "not_ready";
-  params: ExposureParams;
-  inputs: ExposureInput[];
-  total: number;
-  coverage: number;
-  max_date_gap_days: number | null;
-  exposures: Exposure[];
-  unresolved: UnresolvedFund[];
-  review_rows: ReviewRowOut[];
-  cycles: string[][];
-  warnings: string[];
-  graph: ExposureGraph | null;
 };

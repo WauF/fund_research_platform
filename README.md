@@ -112,13 +112,28 @@ cp .env.example .env.local     # DATA_SOURCE=mock
 npm run dev
 
 # Gerçek veri; henüz uç noktası olmayan özellikler mock
-DATA_SOURCE=api MOCK_FEATURES=pdf,corrections,exposure API_URL=http://localhost:8000 npm run dev
+DATA_SOURCE=api MOCK_FEATURES=corrections API_URL=http://localhost:8000 npm run dev
 ```
 
-`docker compose` varsayılan olarak `DATA_SOURCE=api` ve `MOCK_FEATURES=pdf,corrections,exposure`
+`docker compose` varsayılan olarak `DATA_SOURCE=api` ve `MOCK_FEATURES=corrections`
 kullanır. Bir uç nokta backend'e eklenince o özelliği listeden çıkarın. Compose, mock `pdf` özelliği
 için `./data/raw` klasörünü `web` konteynerine salt-okunur bağlar (`MOCK_PDF_DIR=/data/raw`).
 Haftalık raporlar (`<KOD>/haftalik/`) bu yolla bulunmaz; demo için aylık raporları kullanın.
+
+Gerçek exposure ekranı için önce doğrulanmış raporları veritabanına yükleyin. Komut standart
+şablonları kaydeder, desteklenmeyenleri güvenle atlar ve tekrar çalıştırıldığında aynı baseline
+run'ını çoğaltmaz:
+
+```bash
+docker compose up -d --build
+cd backend
+uv run python -m scripts.ingest_corpus
+# Web: http://localhost:3000/funds/IRF
+```
+
+Exposure API: `GET /funds/{kod}/exposure?include_graph=true`. Recursive sonuç bağımsız matris
+çözümüyle doğrulanır; cevap look-through öncesi/sonrası HHI'yi içerir. İkinci bir fonla ortak
+etkin maruziyeti görmek için `compare_with={kod}` ekleyin.
 
 Mevcut uç noktaların TypeScript tipleri backend'in OpenAPI dokümanından üretilir
 (`frontend/src/lib/api/schema.d.ts`). Backend API'si değişince yeniden üretin:

@@ -2,13 +2,14 @@
 
 from fastapi import FastAPI
 
-from app import corrections, documents, extractions
+from app import corrections, documents, extractions, funds
 from app.config import get_settings
 
 app = FastAPI(title="Fund Research & Exposure Platform")
 app.include_router(documents.router)
 app.include_router(extractions.router)
 app.include_router(corrections.router)
+app.include_router(funds.router)
 
 
 @app.get("/health")
