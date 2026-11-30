@@ -7,7 +7,9 @@ import pytest
 
 from exposure.graph import build_graph
 from exposure.lookthrough import look_through
+from extraction.baseline import parse_report, to_total_basis
 from schemas.holding import AssetType, Holding, ReportKind, Status, WeightBasis
+from tests.extraction.test_baseline import IRF_META, IRF_PAGES
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -265,13 +267,12 @@ def test_cutoff_uses_absolute_path_weight_for_short_fund() -> None:
     assert result.coverage == pytest.approx(1.0)
 
 
-def test_irf_if_fixture_exists() -> None:
-    candidates = sorted(FIXTURES.glob("irf_*.json"))
-    if not candidates:
-        pytest.skip("IRF fixture henüz yok")
-    fixture = json.loads(candidates[0].read_text(encoding="utf-8"))
+def test_irf_real_fixture_has_expected_root_exposure() -> None:
+    extraction = parse_report(IRF_PAGES, IRF_META)
+    result = look_through(build_graph(to_total_basis(extraction)), "FUND:IRF")
 
-    result = look_through(graph_from(fixture), f"FUND:{fixture['root']}")
-
-    assert result.coverage < 0.1
+    assert result.total == pytest.approx(0.8797)
+    assert result.coverage == pytest.approx(0.06809139479367976)
     assert len(result.unresolved) == 20
+    assert result.exposures["CASH:TRY"] == pytest.approx(0.0573)
+    assert result.exposures["UNRESOLVED:FUND:BGP"] == pytest.approx(0.1059)

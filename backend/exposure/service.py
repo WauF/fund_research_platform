@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime
+from decimal import Decimal
 from uuid import UUID
 
 import networkx as nx
@@ -11,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from exposure.graph import build_graph
-from schemas.holding import FUND_LIKE, Holding, Status
+from schemas.holding import FUND_LIKE, Holding, ReportSummary, Status, WeightBasis
 from storage import corrections
 from storage.models import ExtractionRun, HoldingRow
 
@@ -30,6 +31,7 @@ class SelectedReport:
     document_id: int
     created_at: datetime
     holdings: tuple[Holding, ...]
+    summary: ReportSummary | None
 
 
 @dataclass(frozen=True)
@@ -74,6 +76,7 @@ def _reports_for_fund(session: Session, fund_code: str) -> list[SelectedReport]:
                 document_id=run.document_id,
                 created_at=run.created_at,
                 holdings=holdings,
+                summary=view.summary,
             )
         )
     return reports
@@ -98,6 +101,32 @@ def _closest(reports: list[SelectedReport], reference_date: date) -> SelectedRep
             str(report.run_id),
         ),
     )
+
+
+def _add_fund_level_residuals(graph: nx.DiGraph, reports: dict[str, SelectedReport]) -> None:
+    """Holding satırlarında görünmeyen net fon bakiyesini açıklanabilir yaprak olarak ekle."""
+    for code, report in reports.items():
+        if report.summary is None or any(
+            holding.weight_basis is not WeightBasis.TOTAL for holding in report.holdings
+        ):
+            continue
+        residual = Decimal(1) - sum(
+            (holding.weight for holding in report.holdings), start=Decimal(0)
+        )
+        if abs(residual) <= Decimal("1e-12"):
+            continue
+        source = f"FUND:{code}"
+        target = f"NAME:{code} FON DUZEYI DIGER VARLIK VE YUKUMLULUKLER"
+        graph.add_node(
+            target,
+            kind="leaf",
+            label=f"Fon düzeyi diğer varlık ve yükümlülükler ({code})",
+            asset_type="other",
+            isin=None,
+            currency=report.summary.currency,
+            unresolved=False,
+        )
+        graph.add_edge(source, target, weight=float(residual))
 
 
 def build_fund_graph(session: Session, fund_code: str) -> ExposureGraphInput:
@@ -143,8 +172,10 @@ def build_fund_graph(session: Session, fund_code: str) -> ExposureGraphInput:
             queue.append(child_code)
 
     holdings = [holding for report in selected.values() for holding in report.holdings]
+    graph = build_graph(holdings)
+    _add_fund_level_residuals(graph, selected)
     return ExposureGraphInput(
-        graph=build_graph(holdings),
+        graph=graph,
         reports=selected,
         requested_funds=frozenset(requested),
     )

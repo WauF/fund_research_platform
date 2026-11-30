@@ -1,8 +1,8 @@
 # 0014 — Exposure API biçimi ve rapor seçimi
 
 - **Tarih:** 2026-11-30
-- **Durum:** önerildi (Paket C onayı bekleniyor)
-- **Karar verenler:** Yusuf Eren Nalbant
+- **Durum:** kabul edildi
+- **Karar verenler:** Yusuf Eren Nalbant, Ahmet
 
 ## Bağlam
 
@@ -26,6 +26,10 @@ cevabında bekliyor.
   maruziyetleri için `sum(min(w1, w2))` overlap sonucu da döner.
 - `CASH:<currency>` birden fazla banka veya nakit satırını birleştirdiği için etiketi tek bir satır
   adı değil, `Nakit ve mevduat (<currency>)` olur.
+- Bir raporun FTD ağırlıkları 1'e tamamlanmıyorsa net fark, o fona özel `Fon düzeyi diğer varlık
+  ve yükümlülükler` yaprağında açıkça gösterilir; holding satırlarında görünmeyen pay kaybolmaz.
+- `compare_with` fonunun incelenmiş başarılı raporu yoksa ana fon sonucu yine `200` döner;
+  `overlap=null` ve açıklayıcı bir uyarı kullanılır.
 
 ## Sonuçları
 
