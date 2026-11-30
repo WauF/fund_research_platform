@@ -1,0 +1,20 @@
+# The test instance (C4b): the version's own docker-compose.yml plus this file, under its own
+# project name, so it never touches a developer's stack on the same machine (other volumes, other
+# ports). Used by .github/workflows/deploy.yml:
+#   APP_VERSION=v0.1.0 docker compose -p fund-test -f <version>/docker-compose.yml \
+#     -f deploy/compose.test.yml up -d --no-build --wait
+# Every port stays on 127.0.0.1. Postgres and S3 are published only so the corpus loader, which
+# runs on the host like in CI, can reach them.
+services:
+  postgres:
+    ports: !override
+      - "127.0.0.1:15432:5432"
+  seaweedfs:
+    ports: !override
+      - "127.0.0.1:18333:8333"
+  api:
+    ports: !override
+      - "127.0.0.1:18000:8000"
+  web:
+    ports: !override
+      - "127.0.0.1:13000:3000"
