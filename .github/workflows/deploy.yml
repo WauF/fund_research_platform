@@ -35,6 +35,7 @@ on:
 permissions:
   contents: read
   packages: read
+  checks: read
 
 # One deploy per instance at a time; a second one waits instead of interleaving with the first.
 concurrency:
@@ -69,6 +70,16 @@ jobs:
           ref="${VERSION#sha-}"
           sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$ref" --jq .sha)
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          # Only a version CI passed is deployed: all five required checks green on its commit.
+          # (release.yml waits for CI on main, but a tag or a manual release does not.)
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs?per_page=100" --jq '
+            [.check_runs[]
+             | select(.name | test("^(backend|backend-postgres|frontend|docker|hygiene)$"))
+             | select(.conclusion == "success") | .name] | unique | length')
+          if [ "$passed" != 5 ]; then
+            echo "::error::CI did not pass on $sha ($passed of 5 required checks green): not deploying $VERSION"
+            exit 1
+          fi
           echo "Deploying $VERSION (commit $sha)" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/checkout@v7
@@ -94,7 +105,10 @@ jobs:
               || { echo "::error::$IMAGES/$image:$VERSION is not in GHCR (see release.yml)"; exit 1; }
           done
 
-      # Dummy credentials from the version's .env.example: every port is on 127.0.0.1 only.
+      # Dummy credentials from the version's .env.example: every port is on 127.0.0.1 only. On the
+      # persistent instance the kept database was created with the first deploy's password, so a
+      # version whose .env.example changes POSTGRES_PASSWORD can't log in to it: keep the
+      # placeholder stable, or reset the instance (docker compose -p fund-test down -v) then.
       - name: Prepare the instance
         run: cp target/.env.example target/.env
 
