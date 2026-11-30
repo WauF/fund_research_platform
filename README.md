@@ -99,7 +99,9 @@ DATA_SOURCE=api MOCK_FEATURES=pdf,corrections,exposure API_URL=http://localhost:
 ```
 
 `docker compose` varsayılan olarak `DATA_SOURCE=api` ve `MOCK_FEATURES=pdf,corrections,exposure`
-kullanır. Bir uç nokta backend'e eklenince o özelliği listeden çıkarın.
+kullanır. Bir uç nokta backend'e eklenince o özelliği listeden çıkarın. Compose, mock `pdf` özelliği
+için `./data/raw` klasörünü `web` konteynerine salt-okunur bağlar (`MOCK_PDF_DIR=/data/raw`).
+Haftalık raporlar (`<KOD>/haftalik/`) bu yolla bulunmaz; demo için aylık raporları kullanın.
 
 Mevcut uç noktaların TypeScript tipleri backend'in OpenAPI dokümanından üretilir
 (`frontend/src/lib/api/schema.d.ts`). Backend API'si değişince yeniden üretin:

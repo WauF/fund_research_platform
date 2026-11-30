@@ -126,6 +126,19 @@ jobs:
               "select count(*) from documents where sha256 = '"'"'$SHA'"'"'"')
           [ "$rows" = 1 ]
 
+      # The review screen's PDF panel in compose: web reads the mounted data/raw (mock pdf feature)
+      # for a document the api knows. Catches a missing mount or MOCK_PDF_DIR in docker-compose.yml.
+      - name: PDF panel smoke test
+        run: |
+          mkdir -p data/raw/SMOKE
+          printf '%%PDF-1.4\n%% ci pdf panel\n%%%%EOF\n' > data/raw/SMOKE/SMOKE_ci.pdf
+          id=$(curl -fsS -F "file=@data/raw/SMOKE/SMOKE_ci.pdf;type=application/pdf" \
+            http://localhost:8000/documents | jq -r .id)
+          type=$(curl -fsS -o "$RUNNER_TEMP/panel.pdf" -w '%{content_type}' \
+            "http://localhost:3000/api/documents/$id/pdf")
+          [ "$type" = application/pdf ]
+          cmp "$RUNNER_TEMP/panel.pdf" data/raw/SMOKE/SMOKE_ci.pdf
+
       # Every downgrade() must work on real Postgres too (SQLite misses e.g. leftover enum types).
       # Rules: .claude/skills/db-migrations/SKILL.md
       - name: Migration round trip
