@@ -2,8 +2,6 @@
 // (SPEC-0004, REQ-08). Existing endpoints: generated from the OpenAPI document (REQ-13).
 import type { components } from "@/lib/api/schema";
 
-export type * from "@/lib/api/provisional";
-
 type Schemas = components["schemas"];
 
 export type DocumentOut = Schemas["DocumentOut"];

@@ -111,12 +111,12 @@ cd frontend
 cp .env.example .env.local     # DATA_SOURCE=mock
 npm run dev
 
-# Gerçek veri; henüz uç noktası olmayan özellikler mock
-DATA_SOURCE=api MOCK_FEATURES=corrections API_URL=http://localhost:8000 npm run dev
+# Gerçek veri; gerekirse belirli bir özellik mock bırakılabilir
+DATA_SOURCE=api MOCK_FEATURES= API_URL=http://localhost:8000 npm run dev
 ```
 
-`docker compose` varsayılan olarak `DATA_SOURCE=api` ve `MOCK_FEATURES=corrections`
-kullanır. Bir uç nokta backend'e eklenince o özelliği listeden çıkarın. Compose, mock `pdf` özelliği
+`docker compose` varsayılan olarak `DATA_SOURCE=api` ve boş `MOCK_FEATURES`
+kullanır. Bir özelliği geçici olarak mock çalıştırmak için listeye ekleyin. Compose, mock `pdf` özelliği
 için `./data/raw` klasörünü `web` konteynerine salt-okunur bağlar (`MOCK_PDF_DIR=/data/raw`).
 Haftalık raporlar (`<KOD>/haftalik/`) bu yolla bulunmaz; demo için aylık raporları kullanın.
 
@@ -145,8 +145,7 @@ cd ../frontend
 npm run gen:api
 ```
 
-Düzeltme ekranının #44 ile tamamlanacak geçici frontend sözleşmesi
-`frontend/src/lib/api/provisional.ts` içindedir; PDF ve exposure tipleri OpenAPI'den üretilir.
+PDF, düzeltme ve exposure tiplerinin tamamı backend OpenAPI belgesinden üretilir.
 
 ## Çalışma kuralları
 

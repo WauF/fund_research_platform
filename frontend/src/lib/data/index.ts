@@ -139,7 +139,7 @@ export async function saveCorrection(
   return mock.saveCorrection(documentId, runId, rowNo, input, oldValue);
 }
 
-// --- exposure (provisional, REQ-12) ---
+// --- exposure (REQ-12) ---
 
 export async function getExposure(
   fundCode: string,
