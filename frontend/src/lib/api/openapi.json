@@ -1,0 +1,869 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Fund Research & Exposure Platform",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/documents": {
+      "get": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "List Documents",
+        "description": "Uploaded documents, newest first.",
+        "operationId": "list_documents_documents_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Upload Document",
+        "description": "Upload a PDF. 201 if new; 200 with the existing record if the same content was seen.",
+        "operationId": "upload_document_documents_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_document_documents_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentOut"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Already uploaded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{document_id}": {
+      "get": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Get Document",
+        "operationId": "get_document_documents__document_id__get",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such document"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{document_id}/runs": {
+      "get": {
+        "tags": [
+          "extractions"
+        ],
+        "summary": "List Runs",
+        "description": "All extraction runs of a document, newest first. raw_output is not included.",
+        "operationId": "list_runs_documents__document_id__runs_get",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RunOut"
+                  },
+                  "title": "Response List Runs Documents  Document Id  Runs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{document_id}/holdings": {
+      "get": {
+        "tags": [
+          "extractions"
+        ],
+        "summary": "Get Holdings",
+        "description": "Holdings and report summary of one extraction run of a document.\n\nWithout run_id the latest run is served, also when it needs review: the response's run.status\nand each record's status say so. Pass only_ok=true to get the latest run that passed\nvalidation instead.",
+        "operationId": "get_holdings_documents__document_id__holdings_get",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A specific run; default: latest",
+              "title": "Run Id"
+            },
+            "description": "A specific run; default: latest"
+          },
+          {
+            "name": "only_ok",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Default run: skip runs that need review",
+              "default": false,
+              "title": "Only Ok"
+            },
+            "description": "Default run: skip runs that need review"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Status"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only holdings with this status",
+              "title": "Status"
+            },
+            "description": "Only holdings with this status"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoldingsOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such document or run"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "summary": "Health",
+        "description": "Liveness probe for Docker, CI smoke tests and the deploy check.",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Health Health Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AssetType": {
+        "type": "string",
+        "enum": [
+          "equity",
+          "bond",
+          "fund",
+          "etf",
+          "deposit",
+          "repo",
+          "derivative",
+          "cash",
+          "other"
+        ],
+        "title": "AssetType"
+      },
+      "Body_upload_document_documents_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_document_documents_post"
+      },
+      "DocumentOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "original_filename": {
+            "type": "string",
+            "title": "Original Filename"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "storage_key": {
+            "type": "string",
+            "title": "Storage Key"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "sha256",
+          "original_filename",
+          "size_bytes",
+          "storage_key",
+          "created_at"
+        ],
+        "title": "DocumentOut"
+      },
+      "DocumentPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "DocumentPage"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "Holding": {
+        "properties": {
+          "fund_code": {
+            "type": "string",
+            "pattern": "^[A-Z0-9]{2,6}$",
+            "title": "Fund Code",
+            "description": "KAP fund code of the reporting fund"
+          },
+          "period_start": {
+            "type": "string",
+            "format": "date",
+            "title": "Period Start"
+          },
+          "period_end": {
+            "type": "string",
+            "format": "date",
+            "title": "Period End"
+          },
+          "report_kind": {
+            "$ref": "#/components/schemas/ReportKind"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Page",
+            "description": "PDF page the value is on (1-based)"
+          },
+          "quote": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Quote",
+            "description": "Verbatim text from the document; checked later"
+          },
+          "extraction_run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Extraction Run Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status",
+            "default": "ok"
+          },
+          "row_no": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Row No",
+            "description": "Row order within the report; separates lots"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Name"
+          },
+          "asset_type": {
+            "$ref": "#/components/schemas/AssetType"
+          },
+          "isin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z]{2}[A-Z0-9]{9}[0-9]$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isin"
+          },
+          "instrument_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instrument Code",
+            "description": "Ticker or fund code as printed in the report (e.g. AEFES.E, GMSTR)"
+          },
+          "held_fund_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z0-9]{2,6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Held Fund Code",
+            "description": "KAP fund code if the row is a fund or ETF; may differ from the ticker"
+          },
+          "nominal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nominal"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value",
+            "description": "Total value of the row, in currency; negative if short"
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency",
+            "default": "TRY"
+          },
+          "weight": {
+            "type": "string",
+            "title": "Weight",
+            "description": "Fraction, not percent (12.02% -> 0.1202)"
+          },
+          "weight_basis": {
+            "$ref": "#/components/schemas/WeightBasis"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "fund_code",
+          "period_start",
+          "period_end",
+          "report_kind",
+          "page",
+          "quote",
+          "extraction_run_id",
+          "row_no",
+          "name",
+          "asset_type",
+          "value",
+          "weight",
+          "weight_basis"
+        ],
+        "title": "Holding",
+        "description": "One row of the portfolio value table (Fon Portf\u00f6y De\u011feri Tablosu).\n\nGaranti reports list the same ISIN once per purchase lot; rows are kept apart by row_no and\nsummed per ISIN before look-through."
+      },
+      "HoldingsOut": {
+        "properties": {
+          "run": {
+            "$ref": "#/components/schemas/RunOut"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "holdings": {
+            "items": {
+              "$ref": "#/components/schemas/Holding"
+            },
+            "type": "array",
+            "title": "Holdings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run",
+          "summary",
+          "holdings"
+        ],
+        "title": "HoldingsOut"
+      },
+      "IssueOut": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "row_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row No"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "IssueOut"
+      },
+      "ReportKind": {
+        "type": "string",
+        "enum": [
+          "monthly",
+          "weekly"
+        ],
+        "title": "ReportKind"
+      },
+      "ReportSummary": {
+        "properties": {
+          "fund_code": {
+            "type": "string",
+            "pattern": "^[A-Z0-9]{2,6}$",
+            "title": "Fund Code",
+            "description": "KAP fund code of the reporting fund"
+          },
+          "period_start": {
+            "type": "string",
+            "format": "date",
+            "title": "Period Start"
+          },
+          "period_end": {
+            "type": "string",
+            "format": "date",
+            "title": "Period End"
+          },
+          "report_kind": {
+            "$ref": "#/components/schemas/ReportKind"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Page",
+            "description": "PDF page the value is on (1-based)"
+          },
+          "quote": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Quote",
+            "description": "Verbatim text from the document; checked later"
+          },
+          "extraction_run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Extraction Run Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status",
+            "default": "ok"
+          },
+          "portfolio_value": {
+            "type": "string",
+            "title": "Portfolio Value",
+            "description": "A) Fund portfolio value (FPD)"
+          },
+          "cash_equivalents": {
+            "type": "string",
+            "title": "Cash Equivalents",
+            "description": "B) Haz\u0131r de\u011ferler",
+            "default": "0"
+          },
+          "receivables": {
+            "type": "string",
+            "title": "Receivables",
+            "description": "C) Alacaklar",
+            "default": "0"
+          },
+          "other_assets": {
+            "type": "string",
+            "title": "Other Assets",
+            "description": "D) Di\u011fer varl\u0131klar",
+            "default": "0"
+          },
+          "liabilities": {
+            "type": "string",
+            "title": "Liabilities",
+            "description": "E) Bor\u00e7lar, negative",
+            "default": "0"
+          },
+          "total_value": {
+            "type": "string",
+            "title": "Total Value",
+            "description": "Fund total value (FTD)"
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency",
+            "default": "TRY"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "fund_code",
+          "period_start",
+          "period_end",
+          "report_kind",
+          "page",
+          "quote",
+          "extraction_run_id",
+          "portfolio_value",
+          "total_value"
+        ],
+        "title": "ReportSummary",
+        "description": "Fund total value table (section IV). The total tolerance check relies on these.\n\nSome reports print liabilities as a positive number (Garanti, Ziraat); here they are always\nzero or negative. Fixing the sign is the parser's job."
+      },
+      "RunOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "document_id": {
+            "type": "integer",
+            "title": "Document Id"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "prompt_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Version"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/IssueOut"
+            },
+            "type": "array",
+            "title": "Issues"
+          },
+          "holding_count": {
+            "type": "integer",
+            "title": "Holding Count"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "document_id",
+          "model",
+          "prompt_version",
+          "status",
+          "issues",
+          "holding_count",
+          "created_at"
+        ],
+        "title": "RunOut"
+      },
+      "Status": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "needs_review"
+        ],
+        "title": "Status"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "WeightBasis": {
+        "type": "string",
+        "enum": [
+          "portfolio",
+          "total",
+          "unknown"
+        ],
+        "title": "WeightBasis"
+      }
+    }
+  }
+}
