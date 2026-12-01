@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react";
 import { DataSet, Network, type Edge, type Node, type Options } from "vis-network/standalone/esm/vis-network";
 
 import type { Exposure, ExposureGraph as Graph } from "@/lib/data";
-import { formatPercent } from "@/lib/format";
+import { formatWeight } from "@/lib/format";
 
 type Style = { background: string; border: string; dashed: boolean; font: string };
 
@@ -117,7 +117,7 @@ export function ExposureGraph({
         id: `${index}:${edge.source}>${edge.target}`,
         from: edge.source,
         to: edge.target,
-        label: formatPercent(edge.weight),
+        label: formatWeight(edge.weight),
         arrows: "to",
       })),
     );

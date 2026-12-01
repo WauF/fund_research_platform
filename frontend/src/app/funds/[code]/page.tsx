@@ -7,7 +7,7 @@ import { DataError, Notice } from "@/components/Notice";
 import { PercentBar } from "@/components/PercentBar";
 import { StatusBadge } from "@/components/StatusBadge";
 import { getExposure, type ExposureAnalytics, type FundOverlap } from "@/lib/data";
-import { formatDate, formatPercent, parseFundCodeInput } from "@/lib/format";
+import { formatDate, formatPercent, formatWeight, formatWeightPrecise, parseFundCodeInput } from "@/lib/format";
 import { UNRESOLVED_REASON_LABELS, WEIGHT_BASIS_LABELS } from "@/lib/labels";
 
 type Props = PageProps<"/funds/[code]">;
@@ -20,7 +20,9 @@ export default function FundExposurePage(props: Props) {
   );
 }
 
-const decimal = new Intl.NumberFormat("tr-TR", { minimumFractionDigits: 4, maximumFractionDigits: 6 });
+// HHI on the usual 0–10.000 scale (fraction × 10.000), and the effective position count 1 / HHI.
+const hhiFormat = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 0 });
+const countFormat = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 1 });
 
 async function FundExposure({ params, searchParams }: Props) {
   const code = decodeURIComponent((await params).code).trim().toUpperCase();
@@ -28,7 +30,16 @@ async function FundExposure({ params, searchParams }: Props) {
   const compareText = (Array.isArray(rawCompare) ? rawCompare[0] : rawCompare)?.trim() ?? "";
   const parsedCompare = compareText ? parseFundCodeInput(compareText) : null;
   const compareWith = parsedCompare?.ok ? parsedCompare.value : undefined;
-  const result = await getExposure(code, { includeGraph: true, compareWith });
+  let result = await getExposure(code, { includeGraph: true, compareWith });
+  // A compare fund without exposure data must not hide the root fund: load it without overlap.
+  let compareMissing = false;
+  if (!result.ok && result.reason === "not_found" && compareWith) {
+    const withoutCompare = await getExposure(code, { includeGraph: true });
+    if (withoutCompare.ok) {
+      result = withoutCompare;
+      compareMissing = true;
+    }
+  }
   const back = (
     <p className="text-xs text-zinc-500">
       <Link href="/funds" className="hover:underline">
@@ -57,69 +68,77 @@ async function FundExposure({ params, searchParams }: Props) {
 
   return (
     <div className="space-y-5">
-      <div>
-        {back}
-        <h1 className="flex items-center gap-3 text-xl font-semibold">
-          <span className="font-mono">{exposure.root_fund}</span>
-          <StatusBadge status={exposure.status} />
-        </h1>
-      </div>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          {back}
+          <h1 className="flex items-center gap-3 text-xl font-semibold">
+            <span className="font-mono">{exposure.root_fund}</span>
+            <StatusBadge status={exposure.status} />
+          </h1>
+        </div>
 
-      <form method="get" className="flex flex-wrap items-end gap-2 rounded-lg border border-zinc-200 bg-white p-3">
-        <label className="text-sm">
-          <span className="mb-1 block text-xs text-zinc-500">Overlap için karşılaştırılacak fon</span>
+        <form method="get" className="flex flex-wrap items-center gap-2">
+          <label htmlFor="compare" className="sr-only">
+            Overlap için karşılaştırılacak fon
+          </label>
           <input
+            id="compare"
             name="compare"
             defaultValue={compareText}
-            placeholder="Örn. FC"
+            placeholder="Fon kodu"
             pattern="[A-Za-z0-9]{2,6}"
-            className="w-40 rounded-md border border-zinc-300 px-3 py-1.5 font-mono uppercase"
+            className="w-32 rounded-md border border-zinc-300 bg-white px-3 py-1.5 font-mono text-sm uppercase"
           />
-        </label>
-        <button className="rounded-md bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800">
-          Karşılaştır
-        </button>
-        {compareText && (
-          <Link href={`/funds/${code}`} className="px-2 py-1.5 text-sm text-zinc-600 hover:underline">
-            Temizle
-          </Link>
-        )}
-        {parsedCompare && !parsedCompare.ok && <span className="text-xs text-red-700">{parsedCompare.error}</span>}
-      </form>
+          <button className="rounded-md bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800">
+            Overlap karşılaştır
+          </button>
+          {compareText && (
+            <Link href={`/funds/${code}`} className="px-2 py-1.5 text-sm text-zinc-600 hover:underline">
+              Temizle
+            </Link>
+          )}
+          {parsedCompare && !parsedCompare.ok && (
+            <span className="basis-full text-right text-xs text-red-700">{parsedCompare.error}</span>
+          )}
+        </form>
+      </div>
 
-      <section className="grid gap-4 rounded-lg border border-zinc-200 bg-white p-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
-        <div>
-          <p className="text-xs text-zinc-500">Kök fon</p>
-          <p className="font-mono font-semibold">{exposure.root_fund}</p>
-        </div>
+      {compareMissing && compareWith && (
+        <Notice tone="warning" title={`${compareWith} için maruziyet verisi yok`}>
+          Overlap hesaplanamadı.
+        </Notice>
+      )}
+
+      <section className="grid gap-4 rounded-lg border border-zinc-200 bg-white p-4 text-sm sm:grid-cols-3">
         <div>
           <p className="text-xs text-zinc-500">Referans tarihi</p>
           <p className="font-medium">{formatDate(exposure.reference_date)}</p>
         </div>
         <div>
           <p className="text-xs text-zinc-500">Ağırlık tabanı</p>
-          <p className="font-medium">{basis ? `${WEIGHT_BASIS_LABELS[basis] ?? basis} (${basis})` : "—"}</p>
+          <p className="font-medium" title={basis ?? undefined}>
+            {basis ? (WEIGHT_BASIS_LABELS[basis] ?? basis) : "—"}
+          </p>
         </div>
         <div>
           <p className="text-xs text-zinc-500">Toplam</p>
           <p className="font-semibold tabular-nums">{formatPercent(exposure.total)}</p>
         </div>
-        <div className="sm:col-span-2 lg:col-span-4">
+        <div className="sm:col-span-3" title="Açılabilen ağırlığın oranı">
           <div className="flex items-baseline justify-between">
-            <p className="text-xs text-zinc-500">Kapsama (coverage)</p>
+            <p className="text-xs text-zinc-500">Kapsama</p>
             <p className="font-semibold tabular-nums">{formatPercent(exposure.coverage)}</p>
           </div>
           <div className="mt-1">
             <PercentBar value={exposure.coverage} tone="bg-emerald-500" />
           </div>
-          <p className="mt-1 text-xs text-zinc-500">Açılabilen ağırlığın oranı.</p>
         </div>
       </section>
 
       {exposure.analytics && <AnalyticsPanel analytics={exposure.analytics} overlap={exposure.overlap ?? null} />}
 
       {exposure.status === "not_ready" && (
-        <Notice tone="warning" title="Sonuç henüz hazır değil (not_ready)">
+        <Notice tone="warning" title="Sonuç henüz hazır değil">
           {exposure.warnings.length > 0 && (
             <ul className="list-disc space-y-1 pl-5">
               {exposure.warnings.map((warning, index) => (
@@ -161,7 +180,9 @@ async function FundExposure({ params, searchParams }: Props) {
                   {exposure.unresolved.map((item) => (
                     <tr key={`${item.fund_code}:${item.reason}`}>
                       <td className="px-3 py-1.5 font-mono">{item.fund_code}</td>
-                      <td className="px-3 py-1.5 text-right tabular-nums">{formatPercent(item.weight)}</td>
+                      <td className="px-3 py-1.5 text-right tabular-nums" title={formatWeightPrecise(item.weight)}>
+                        {formatWeight(item.weight)}
+                      </td>
                       <td className="px-3 py-1.5">
                         <StatusBadge
                           status={item.reason === "no_report" ? "unresolved" : "cut_off"}
@@ -220,35 +241,45 @@ function AnalyticsPanel({ analytics, overlap }: { analytics: ExposureAnalytics; 
   const method = analytics.method_comparison;
   const hhi = analytics.hhi;
   const concentration = hhi.change > 0 ? "Yoğunlaşma arttı" : hhi.change < 0 ? "Çeşitlenme arttı" : "Değişmedi";
+  const effective = (value: number) => (value > 0 ? countFormat.format(1 / value) : "—");
   return (
     <section className="space-y-3 rounded-lg border border-zinc-200 bg-white p-4 text-sm">
-      <div>
-        <h2 className="font-semibold">Look-through doğrulaması ve risk özeti</h2>
-        <p className="text-xs text-zinc-500">
-          Recursive sonuç bağımsız matris çözümüyle kontrol edilir; HHI yükseldikçe portföy daha az varlıkta yoğunlaşır.
-        </p>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Metric label="Matris kontrolü" value={method.matches ? "Uyumlu" : "Uyumsuz"} detail={`En büyük fark: ${method.max_abs_difference.toExponential(2)}`} />
-        <Metric label="Recursive / matris toplamı" value={`${formatPercent(method.recursive_total)} / ${formatPercent(method.matrix_total)}`} detail={`Tolerans: ${method.tolerance.toExponential(1)}`} />
-        <Metric label="HHI: raporlanan → etkin" value={`${decimal.format(hhi.direct)} → ${decimal.format(hhi.lookthrough)}`} detail={concentration} />
-        <Metric label="Yaklaşık etkin pozisyon" value={hhi.lookthrough > 0 ? decimal.format(1 / hhi.lookthrough) : "—"} detail="1 / look-through HHI" />
+      <h2 className="font-semibold">Look-through özeti</h2>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Metric
+          label="Matris kontrolü"
+          value={method.matches ? "Uyumlu" : "Uyumsuz"}
+          tone={method.matches ? "text-emerald-700" : "text-red-700"}
+          detail={`Fark ${formatWeight(method.max_abs_difference)}`}
+          title={`Recursive toplam ${formatPercent(method.recursive_total)}, matris toplamı ${formatPercent(method.matrix_total)}`}
+        />
+        <Metric
+          label="Yoğunlaşma (HHI): raporlanan → etkin"
+          value={`${hhiFormat.format(hhi.direct * 10_000)} → ${hhiFormat.format(hhi.lookthrough * 10_000)}`}
+          detail={concentration}
+          title="Herfindahl-Hirschman endeksi, 0–10.000 ölçeğinde. Yükseldikçe portföy daha az varlıkta yoğunlaşır."
+        />
+        <Metric
+          label="Etkin pozisyon sayısı"
+          value={`${effective(hhi.direct)} → ${effective(hhi.lookthrough)}`}
+          title="1 / HHI: portföyün eşit ağırlıklı kaç pozisyona denk olduğu"
+        />
       </div>
       {overlap && (
         <div className="border-t border-zinc-100 pt-3">
-          <h3 className="font-semibold">
+          <h3
+            className="mb-2 font-semibold"
+            title="İki fonun etkin dağılımlarında ortak payların minimumlarının toplamı"
+          >
             {overlap.fund_code} ile overlap: {formatPercent(overlap.score)}
           </h3>
-          <p className="mb-2 text-xs text-zinc-500">
-            İki fonun normalize edilmiş etkin dağılımlarında ortak kalan payların minimumlarının toplamı.
-          </p>
           {overlap.shared.length === 0 ? (
-            <p className="text-zinc-600">Ortak etkin pozisyon yok.</p>
+            <p className="text-zinc-600">Ortak pozisyon yok.</p>
           ) : (
             <div className="flex flex-wrap gap-2">
               {overlap.shared.slice(0, 10).map((item) => (
                 <span key={item.key} className="rounded-md bg-sky-50 px-2 py-1 text-xs text-sky-900 ring-1 ring-sky-200">
-                  {item.label} {formatPercent(item.weight)}
+                  {item.label} {formatWeight(item.weight)}
                 </span>
               ))}
             </div>
@@ -259,12 +290,24 @@ function AnalyticsPanel({ analytics, overlap }: { analytics: ExposureAnalytics; 
   );
 }
 
-function Metric({ label, value, detail }: { label: string; value: string; detail: string }) {
+function Metric({
+  label,
+  value,
+  detail,
+  tone = "",
+  title,
+}: {
+  label: string;
+  value: string;
+  detail?: string;
+  tone?: string;
+  title?: string;
+}) {
   return (
-    <div className="rounded-md bg-zinc-50 p-3 ring-1 ring-zinc-200">
+    <div className="rounded-md bg-zinc-50 p-3 ring-1 ring-zinc-200" title={title}>
       <p className="text-xs text-zinc-500">{label}</p>
-      <p className="mt-1 font-semibold tabular-nums">{value}</p>
-      <p className="mt-1 text-xs text-zinc-500">{detail}</p>
+      <p className={`mt-1 font-semibold tabular-nums ${tone}`}>{value}</p>
+      {detail && <p className="mt-1 text-xs text-zinc-500">{detail}</p>}
     </div>
   );
 }
