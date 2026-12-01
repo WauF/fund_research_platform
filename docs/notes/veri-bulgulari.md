@@ -263,6 +263,9 @@ taranmış) açıkça "desteklenmiyor" olarak reddediliyor. LLM çıkarımı bu 
 19. **Aynı nakit iki yerde (30.11, NLK).** NLK EUR nakdini (1.000.303.199,77 TL) portföy tablosunda
     listeliyor ama tablonun kendi toplamına değil HAZIR DEĞERLER'e sayıyor: satırlar toplamı %20 aşar.
     Satır silinmez; doğrulama işaretler, insan karar verir.
+    *(1.12, inceleme ekranından karar:)* satır sıfırlanmadı, rapor düzeyinde notla çözüldü. EUR nakit
+    NLK'nin gerçek maruziyeti (FTD'nin %16,79'u); sıfırlamak onu look-through'dan düşürürdü. Satır
+    hariç toplam FPD'den yalnızca %0,06 farklı, yani fazlalık tam bu çift sayım.
 20. **PDF metni sütunları yapıştırabilir; bazı satırlar oran basmaz (30.11, GPB, GTM).** GPB'de
     `15,439,556.31100.00%`: değer alıntıda ayrı sayı değil (`value_not_in_quote`). GTM'de bir MPARK lotu
     hiç oran basmıyor: taban bilinmediği için türetilmez, satır raporlanır.
@@ -270,3 +273,19 @@ taranmış) açıkça "desteklenmiyor" olarak reddediliyor. LLM çıkarımı bu 
     aynı cevaplarla yeniden kaydedildi; held-out GPB, PGD, PPI bu sürümle, hiçbir gold etiketi yokken
     ve şablona özel kod yazılmadan cevaplandı. Etiketleri Yusuf ve Ahmet PDF'ten, çıkarım çıktısını
     görmeden yazar.
+    *(1.12, Ahmet ve Yusuf'un #40 incelemesi:)* yeniden kayıt artık cevabın tarihini ve cevaplandığı
+    prompt'u koruyor (`recorded_at`, `answered_prompt_version`; yeni olan `rerecorded_at`). 7 eski kaydın
+    özgün tarihi git geçmişinden geri yazıldı; held-out kayıtlarda `answered_prompt_version` =
+    `2026-11-30.1`, yani dondurulmuş prompt, dosyadan doğrulanabiliyor.
+22. **OCR hatası ISIN kontrol hanesinden geçebilir (1.12, NJR).** OCR `T`'yi `1` okuyor:
+    `TRD190728T16` → `TRD190728116` kontrol hanesinde yakalandı, ama `TRT131032T13` → `TRT131032113`
+    tesadüfen geçerli bir kontrol hanesi veriyor ve doğrulamadan geçti. Kontrol hanesi OCR'ın harf/rakam
+    karışıklığını her zaman yakalamaz (`test_check_digit_does_not_catch_ocr_o_zero_swap` O/0 için aynısını
+    gösteriyor). OCR'lı raporlarda ISIN'ler PDF görüntüsüyle karşılaştırılır; düzeltme inceleme ekranından,
+    notla yapılır.
+    *(1.12, inceleme ekranından:)* NJR'nin iki ISIN'i sayfa görüntüsüyle karşılaştırılıp düzeltildi
+    (satır 37 `TRT131032T13`, satır 39 `TRD190728T16`). Satır 37 işaretli değildi. Nasıl bulundu: NJR ve
+    NLK'nin 69 ISIN'i aynı sayfaların 200 ve 400 dpi'lık iki ayrı okumasıyla karşılaştırıldı (300 dpi'lık
+    yeniden okuma aynı hatayı tekrarlar, işe yaramaz); ayrışan 4 satır (NJR 31, 37, 39, 40) görüntüden
+    okundu, 2'si yanlıştı. NLK'de ayrışma yok. Bir satırdaki düzeltme o satırı incelenmiş sayar; ayrıca
+    not yazarak çözmek gerekmez.

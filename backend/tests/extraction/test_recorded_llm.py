@@ -10,10 +10,14 @@ import json
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
+from extraction import llm
 from extraction.baseline import parse_report
 from extraction.llm_client import RecordedClient, StaleRecording
 from extraction.pdf_text import document_text
+from schemas.holding import Holding
+from scripts import llm_manual
 from scripts.llm_manual import replay
 from tests.extraction.test_baseline import IRF_META, IRF_PAGES
 
@@ -141,3 +145,71 @@ def test_a_row_that_cannot_be_converted_says_why_in_one_line():
     assert error.endswith(
         "not converted: weight: input should be less than or equal to 1 (read 1.17)"
     )
+
+
+# --- provenance: when a reply was given, and to which prompt (#40 reviews) -----------------------
+
+HELD_OUT = ("GPB", "PGD", "PPI")
+
+
+@pytest.mark.parametrize("path", RECORDINGS, ids=lambda p: p.stem)
+def test_recording_says_when_and_to_which_prompt_it_was_answered(path):
+    recording = load(path)
+    assert recording["recorded_at"] and recording["answered_prompt_version"]
+    if "rerecorded_at" in recording:
+        # Rebuilt for a newer prompt: the reply is older than the rebuild, never the other way.
+        assert recording["recorded_at"] < recording["rerecorded_at"]
+        assert recording["answered_prompt_version"] < recording["prompt_version"]
+    else:
+        assert recording["answered_prompt_version"] == recording["prompt_version"]
+
+
+def test_held_out_runs_answered_the_frozen_prompt():
+    for code in HELD_OUT:
+        [path] = RECORDED.glob(f"{code}_*.json")
+        recording = load(path)
+        assert recording["answered_prompt_version"] == llm.PROMPT_VERSION, code
+        assert "rerecorded_at" not in recording, code
+
+
+@pytest.fixture
+def recorded_copy(tmp_path, monkeypatch):
+    """IRF's recording in a scratch folder that llm_manual writes to instead of tests/recorded/."""
+    [source] = RECORDED.glob("IRF_2026-09__*.json")
+    monkeypatch.setattr(llm_manual, "RECORDED", tmp_path)
+    return source, tmp_path
+
+
+def test_rerecord_keeps_when_and_to_what_the_reply_was_given(recorded_copy):
+    source, folder = recorded_copy
+    (folder / source.name).write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+    before = load(source)
+
+    [path] = llm_manual.rerecord(["IRF"])
+
+    after = load(path)
+    assert (after["recorded_at"], after["answered_prompt_version"], after["reply"]) == (
+        before["recorded_at"],
+        before["answered_prompt_version"],
+        before["reply"],
+    )
+    assert after["rerecorded_at"] > before["rerecorded_at"]
+    assert after["prompt_version"] == llm.PROMPT_VERSION
+
+
+def test_rerecord_refuses_a_misnamed_recording_before_writing(recorded_copy):
+    source, folder = recorded_copy
+    wrong = folder / "IRF_2026-09__wrong-name.json"
+    wrong.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+
+    with pytest.raises(SystemExit, match="would be written as"):
+        llm_manual.rerecord(["IRF"])
+
+    assert [p.name for p in folder.iterdir()] == [wrong.name]
+
+
+def test_a_conversion_error_does_not_print_a_whole_row():
+    with pytest.raises(ValidationError) as caught:
+        Holding.model_validate({"name": "x" * 200})  # a whole-row error: input is the dict
+    reason = llm._reason(caught.value)
+    assert "\n" not in reason and "x" * 50 not in reason
