@@ -105,7 +105,14 @@ function DocumentRow({ document, runs }: { document: DocumentOut; runs: Result<R
         <td className={`${cell} font-mono text-xs`}>{link(latest.model)}</td>
         <td className={`${cell} text-right tabular-nums`}>{link(latest.holding_count)}</td>
         <td className={`${cell} text-right tabular-nums`}>
-          {link(latest.issues.length, latest.issues.length > 0 ? "font-semibold text-amber-700" : "")}
+          {link(
+            latest.issues.length,
+            latest.issues.length === 0
+              ? ""
+              : latest.effective_status === "ok"
+                ? "text-zinc-400"
+                : "font-semibold text-amber-700",
+          )}
         </td>
       </>
     );

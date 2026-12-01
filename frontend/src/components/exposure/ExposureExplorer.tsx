@@ -11,6 +11,8 @@ import type { Exposure, ExposureGraph as Graph } from "@/lib/data";
 import { formatPercent } from "@/lib/format";
 import { assetTypeLabel } from "@/lib/labels";
 
+import { SUMMARY_NODE_LIMIT, SUMMARY_TOP, summarizeGraph } from "./graphSummary";
+
 // vis-network uses the DOM: load it only in the browser, no server rendering of the graph.
 const ExposureGraph = dynamic(() => import("./ExposureGraph").then((module) => module.ExposureGraph), {
   ssr: false,
@@ -34,10 +36,18 @@ const KIND_LABELS: Record<Exposure["kind"], string> = {
 export function ExposureExplorer({ exposures, graph }: { exposures: Exposure[]; graph: Graph | null }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [graphNote, setGraphNote] = useState<string | null>(null);
+  const [fullGraph, setFullGraph] = useState(false);
 
   const labels = useMemo(() => new Map((graph?.nodes ?? []).map((node) => [node.key, node.label])), [graph]);
   const maxWeight = useMemo(() => Math.max(0, ...exposures.map((item) => Math.abs(item.weight))), [exposures]);
   const exposureKeys = useMemo(() => new Set(exposures.map((item) => item.key)), [exposures]);
+  // A large tree is unreadable as a whole (IRF: 737 nodes): open it as the paths of the largest
+  // exposures, with the full graph one click away.
+  const large = (graph?.nodes.length ?? 0) > SUMMARY_NODE_LIMIT;
+  const shownGraph = useMemo(
+    () => (graph && large && !fullGraph ? summarizeGraph(graph, exposures, SUMMARY_TOP) : graph),
+    [graph, large, fullGraph, exposures],
+  );
 
   function selectFromGraph(key: string | null) {
     if (key === null) return;
@@ -124,10 +134,28 @@ export function ExposureExplorer({ exposures, graph }: { exposures: Exposure[]; 
       </section>
 
       <section className="min-w-0">
-        <h2 className="mb-2 text-sm font-semibold">Graf</h2>
-        {graph ? (
+        <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-sm font-semibold">Graf</h2>
+          {graph && large && (
+            <p className="flex items-baseline gap-2 text-xs text-zinc-600">
+              <span>
+                {fullGraph
+                  ? `Tüm graf: ${graph.nodes.length} düğüm`
+                  : `En büyük ${SUMMARY_TOP} maruziyetin yolları: ${shownGraph?.nodes.length ?? 0} / ${graph.nodes.length} düğüm`}
+              </span>
+              <button
+                type="button"
+                onClick={() => setFullGraph((value) => !value)}
+                className="rounded-md border border-zinc-300 bg-white px-2 py-0.5 font-medium text-zinc-700 hover:bg-zinc-100"
+              >
+                {fullGraph ? "Özete dön" : "Tümünü göster"}
+              </button>
+            </p>
+          )}
+        </div>
+        {graph && shownGraph ? (
           <>
-            <ExposureGraph graph={graph} exposures={exposures} selected={selected} onSelect={selectFromGraph} />
+            <ExposureGraph graph={shownGraph} exposures={exposures} selected={selected} onSelect={selectFromGraph} />
             <GraphLegend />
             {graphNote && <p className="mt-1 text-xs text-zinc-600">{graphNote}</p>}
           </>

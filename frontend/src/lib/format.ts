@@ -130,7 +130,26 @@ export function parseIsinInput(input: string): ParseResult {
   if (!/^[A-Z]{2}[A-Z0-9]{9}[0-9]$/.test(value)) {
     return { ok: false, error: "ISIN 12 karakter olmalı: 2 harf, 9 harf/rakam, 1 rakam (örneğin TRYAKPO00625)." };
   }
+  if (!isinCheckDigitOk(value)) {
+    // OCR swaps T/1 and O/0; a mistyped correction must not bring the same error back.
+    return { ok: false, error: `${value} ISIN kontrol hanesinden geçmiyor; PDF'teki kodu harf harf kontrol edin.` };
+  }
   return { ok: true, value };
+}
+
+/** ISO 6166 check digit: letters become 10–35, then the Luhn check over all digits. */
+export function isinCheckDigitOk(isin: string): boolean {
+  const digits = [...isin].map((char) => (/[A-Z]/.test(char) ? String(char.charCodeAt(0) - 55) : char)).join("");
+  let sum = 0;
+  for (let i = 0; i < digits.length; i++) {
+    let d = Number(digits[digits.length - 1 - i]);
+    if (i % 2 === 1) {
+      d *= 2;
+      if (d > 9) d -= 9;
+    }
+    sum += d;
+  }
+  return sum % 10 === 0;
 }
 
 export function parseFundCodeInput(input: string): ParseResult {
