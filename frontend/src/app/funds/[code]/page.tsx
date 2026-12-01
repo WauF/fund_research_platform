@@ -71,7 +71,7 @@ async function FundExposure({ params, searchParams }: Props) {
           <input
             name="compare"
             defaultValue={compareText}
-            placeholder="Örn. FC"
+            placeholder="Örn. GTM"
             pattern="[A-Za-z0-9]{2,6}"
             className="w-40 rounded-md border border-zinc-300 px-3 py-1.5 font-mono uppercase"
           />
