@@ -8,7 +8,7 @@ import { Fragment, useMemo, useState } from "react";
 import { PercentBar } from "@/components/PercentBar";
 import { StatusBadge } from "@/components/StatusBadge";
 import type { Exposure, ExposureGraph as Graph } from "@/lib/data";
-import { formatPercent } from "@/lib/format";
+import { formatWeight, formatWeightPrecise } from "@/lib/format";
 import { assetTypeLabel } from "@/lib/labels";
 
 // vis-network uses the DOM: load it only in the browser, no server rendering of the graph.
@@ -25,10 +25,10 @@ function GraphPlaceholder({ text }: { text: string }) {
   );
 }
 
-const KIND_LABELS: Record<Exposure["kind"], string> = {
-  asset: "varlık",
-  unresolved: "unresolved",
-  cut_off: "cut_off",
+// Only rows that are not plain assets get a badge: on most rows it would repeat "varlık".
+const KIND_LABELS: Partial<Record<Exposure["kind"], string>> = {
+  unresolved: "açılamadı",
+  cut_off: "eşik altı",
 };
 
 export function ExposureExplorer({ exposures, graph }: { exposures: Exposure[]; graph: Graph | null }) {
@@ -85,13 +85,15 @@ export function ExposureExplorer({ exposures, graph }: { exposures: Exposure[]; 
                       </td>
                       <td className="px-3 py-1.5">
                         <span className="flex items-center gap-1 whitespace-nowrap">
-                          <StatusBadge status={item.kind} label={KIND_LABELS[item.kind]} />
+                          {KIND_LABELS[item.kind] && <StatusBadge status={item.kind} label={KIND_LABELS[item.kind]} />}
                           <span className="text-xs text-zinc-600">{assetTypeLabel(item.asset_type)}</span>
                         </span>
                       </td>
                       <td className="px-3 py-1.5 font-mono text-xs">{item.isin ?? "—"}</td>
                       <td className="px-3 py-1.5 text-xs">{item.currency ?? "—"}</td>
-                      <td className="px-3 py-1.5 text-right tabular-nums">{formatPercent(item.weight)}</td>
+                      <td className="px-3 py-1.5 text-right tabular-nums" title={formatWeightPrecise(item.weight)}>
+                        {formatWeight(item.weight)}
+                      </td>
                       <td className="px-3 py-1.5">
                         <PercentBar
                           value={item.weight}
@@ -108,7 +110,9 @@ export function ExposureExplorer({ exposures, graph }: { exposures: Exposure[]; 
                             {item.paths.map((path) => (
                               <li key={path.path.join(">")} className="flex items-baseline justify-between gap-4 text-sm">
                                 <span>{path.path.map((key) => labels.get(key) ?? key).join(" → ")}</span>
-                                <span className="tabular-nums font-medium">{formatPercent(path.weight)}</span>
+                                <span className="tabular-nums font-medium" title={formatWeightPrecise(path.weight)}>
+                                  {formatWeight(path.weight)}
+                                </span>
                               </li>
                             ))}
                           </ul>
@@ -160,7 +164,6 @@ function GraphLegend() {
       <span className={item}>
         <span className={`${box} border-dashed border-zinc-500 bg-zinc-100`} /> eşik altında fon
       </span>
-      <span>Ok: fondan tuttuğu varlığa. Etiket: kenar ağırlığı.</span>
     </p>
   );
 }
