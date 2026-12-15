@@ -14,12 +14,11 @@ from typing import Any
 
 import networkx as nx
 
-BACKEND_DIR = Path(__file__).resolve().parents[1]
+BACKEND_DIR = Path(__file__).resolve().parents[2]
 RESULTS_DIR = BACKEND_DIR / "evaluations" / "results"
-TEMPLATE_PATH = BACKEND_DIR / "evaluations" / "templates" / "graph.html"
+TEMPLATE_PATH = Path(__file__).resolve().parent / "templates" / "graph.html"
 sys.path.insert(0, str(BACKEND_DIR))
 
-from evaluations.pdf_fixture import load_pdf_fixture  # noqa: E402
 from exposure.analytics import (  # noqa: E402
     compare_methods,
     direct_exposures,
@@ -28,6 +27,7 @@ from exposure.analytics import (  # noqa: E402
 )
 from exposure.graph import build_graph, node_key  # noqa: E402
 from exposure.lookthrough import look_through  # noqa: E402
+from exposure.tools.pdf_fixture import load_pdf_fixture  # noqa: E402
 from schemas.holding import Holding  # noqa: E402
 
 R1 = 350.0
