@@ -231,8 +231,10 @@ Rapor seçimi ve cevap biçimi karar [0014](decisions/0014-exposure-api-ve-rapor
 tanımlıdır. Cevaptaki `analytics.method_comparison` recursive ve matris sonuçlarının `10^-9`
 toleransında eşleşip eşleşmediğini; `analytics.hhi` ise yoğunlaşmanın look-through öncesi ve
 sonrasını gösterir.
-Holding satırlarının FTD toplamı 1 değilse kalan net pay, fona özel `Fon düzeyi diğer varlık ve
-yükümlülükler` satırıyla görünür tutulur; böylece holding dışı bilanço kalemleri sessizce kaybolmaz.
+Holding satırlarının FTD toplamı 1 değilse kalan pay iki fona özel satırla görünür tutulur:
+`(FTD − FPD) / FTD` için `Fon düzeyi diğer varlık ve yükümlülükler`, tablonun FPD'yi açıklamayan
+kısmı `FPD/FTD − Σw` için (mutlak değeri %0,05'in üstündeyse) `Tabloda açıklanmayan fark`. Bu
+satırlar HHI'ya girmez; HHI yalnız enstrümanlar üzerinden hesaplanır.
 
 Örnek cevap (`GET /documents/1/holdings`, kısaltılmış):
 

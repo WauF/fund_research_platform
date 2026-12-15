@@ -43,6 +43,12 @@ class ExposureGraphInput:
     requested_funds: frozenset[str]
 
 
+def fund_has_reports(session: Session, fund_code: str) -> bool:
+    """Fonun durumu ne olursa olsun kayıtlı en az bir rapor satırı var mı?"""
+    query = select(HoldingRow.id).where(HoldingRow.fund_code == fund_code).limit(1)
+    return session.scalar(query) is not None
+
+
 def _reports_for_fund(session: Session, fund_code: str) -> list[SelectedReport]:
     """Fonun inceleme sonrası başarılı run'larını etkin satırlarıyla getir."""
     query = (
@@ -103,30 +109,84 @@ def _closest(reports: list[SelectedReport], reference_date: date) -> SelectedRep
     )
 
 
+UNEXPLAINED_GAP_THRESHOLD = Decimal("0.0005")
+"""Tablo toplamı ile FPD/FTD arasındaki farkın ayrı satır olarak gösterildiği eşik (%0,05).
+
+Daha küçük farklar yüzlerce satırın yuvarlamasından gelir; her fon için satır üretmez.
+"""
+
+
+def is_residual(graph: nx.DiGraph, key: str) -> bool:
+    """Düğüm bir enstrüman değil, rapor özetinden türetilen artık satır mı?"""
+    return bool(graph.nodes.get(key, {}).get("residual"))
+
+
+def instrument_weights(graph: nx.DiGraph, weights: dict[str, float]) -> dict[str, float]:
+    """Artık satırları çıkar: HHI gibi yoğunlaşma ölçüleri yalnız enstrümanları sayar."""
+    return {key: weight for key, weight in weights.items() if not is_residual(graph, key)}
+
+
+def _add_residual(
+    graph: nx.DiGraph,
+    code: str,
+    *,
+    target: str,
+    label: str,
+    asset_type: str | None,
+    currency: str,
+    weight: Decimal,
+) -> None:
+    graph.add_node(
+        target,
+        kind="leaf",
+        label=label,
+        asset_type=asset_type,
+        isin=None,
+        currency=currency,
+        unresolved=False,
+        residual=True,
+    )
+    graph.add_edge(f"FUND:{code}", target, weight=float(weight))
+
+
 def _add_fund_level_residuals(graph: nx.DiGraph, reports: dict[str, SelectedReport]) -> None:
-    """Holding satırlarında görünmeyen net fon bakiyesini açıklanabilir yaprak olarak ekle."""
+    """Holding satırlarında görünmeyen payı iki açık yaprakla göster.
+
+    - ``(FTD − FPD) / FTD``: özetteki fon düzeyi kalemler (hazır değerler, alacaklar, diğer
+      varlıklar, borçlar). Holding değildir ama fon değerinin parçasıdır.
+    - ``FPD/FTD − Σw``: tablonun FPD'yi açıklamayan kısmı (eksik/okunamamış satır, çift sayım).
+      Bilanço kalemi gibi etiketlenmez; yalnız mutlak değeri eşiğin üstündeyse eklenir.
+    """
     for code, report in reports.items():
-        if report.summary is None or any(
+        summary = report.summary
+        if summary is None or any(
             holding.weight_basis is not WeightBasis.TOTAL for holding in report.holdings
         ):
             continue
-        residual = Decimal(1) - sum(
-            (holding.weight for holding in report.holdings), start=Decimal(0)
-        )
-        if abs(residual) <= Decimal("1e-12"):
-            continue
-        source = f"FUND:{code}"
-        target = f"NAME:{code} FON DUZEYI DIGER VARLIK VE YUKUMLULUKLER"
-        graph.add_node(
-            target,
-            kind="leaf",
-            label=f"Fon düzeyi diğer varlık ve yükümlülükler ({code})",
-            asset_type="other",
-            isin=None,
-            currency=report.summary.currency,
-            unresolved=False,
-        )
-        graph.add_edge(source, target, weight=float(residual))
+        portfolio_share = summary.portfolio_share()
+        fund_level = Decimal(1) - portfolio_share
+        if abs(fund_level) > Decimal("1e-12"):
+            _add_residual(
+                graph,
+                code,
+                target=f"NAME:{code} FON DUZEYI DIGER VARLIK VE YUKUMLULUKLER",
+                label=f"Fon düzeyi diğer varlık ve yükümlülükler ({code})",
+                asset_type="other",
+                currency=summary.currency,
+                weight=fund_level,
+            )
+        rows_total = sum((holding.weight for holding in report.holdings), start=Decimal(0))
+        unexplained = portfolio_share - rows_total
+        if abs(unexplained) > UNEXPLAINED_GAP_THRESHOLD:
+            _add_residual(
+                graph,
+                code,
+                target=f"NAME:{code} TABLODA ACIKLANMAYAN FARK",
+                label=f"Tabloda açıklanmayan fark ({code})",
+                asset_type=None,
+                currency=summary.currency,
+                weight=unexplained,
+            )
 
 
 def build_fund_graph(session: Session, fund_code: str) -> ExposureGraphInput:

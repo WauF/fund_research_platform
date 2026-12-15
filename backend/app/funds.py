@@ -15,7 +15,13 @@ from exposure.analytics import (
     herfindahl_hirschman,
 )
 from exposure.lookthrough import LookThroughResult, look_through
-from exposure.service import ExposureGraphInput, ExposureNotFoundError, build_fund_graph
+from exposure.service import (
+    ExposureGraphInput,
+    ExposureNotFoundError,
+    build_fund_graph,
+    fund_has_reports,
+    instrument_weights,
+)
 from schemas.holding import AssetType, WeightBasis
 from storage.db import get_session
 
@@ -219,8 +225,11 @@ def _inputs(inputs: ExposureGraphInput, root_code: str) -> list[ExposureInput]:
 
 def _analytics(inputs: ExposureGraphInput, root: str) -> tuple[ExposureAnalytics, dict[str, float]]:
     comparison = compare_methods(inputs.graph, root)
-    direct_hhi = herfindahl_hirschman(direct_exposures(inputs.graph, root))
-    lookthrough_hhi = herfindahl_hirschman(comparison.recursive)
+    # Artık satırlar (fon düzeyi kalemler, açıklanmayan fark) yoğunlaşma değildir; HHI dışında.
+    direct_hhi = herfindahl_hirschman(
+        instrument_weights(inputs.graph, direct_exposures(inputs.graph, root))
+    )
+    lookthrough_hhi = herfindahl_hirschman(instrument_weights(inputs.graph, comparison.recursive))
     return (
         ExposureAnalytics(
             method_comparison=MethodComparisonOut(
@@ -287,9 +296,16 @@ def get_fund_exposure(
         try:
             compare_inputs = build_fund_graph(session, compare_with)
         except ExposureNotFoundError:
-            compare_warning = (
-                f"{compare_with} için inceleme sonrası başarılı rapor yok; overlap hesaplanamadı."
-            )
+            if fund_has_reports(session, compare_with):
+                compare_warning = (
+                    f"{compare_with} için inceleme sonrası başarılı rapor yok; "
+                    "overlap hesaplanamadı."
+                )
+            else:
+                compare_warning = (
+                    f"{compare_with} için kayıtlı rapor yok; fon kodunu kontrol edin. "
+                    "Overlap hesaplanamadı."
+                )
 
     root = f"FUND:{fund_code}"
     result = look_through(inputs.graph, root, top_k_paths=top_k_paths, cutoff=cutoff)

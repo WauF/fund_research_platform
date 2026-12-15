@@ -2,7 +2,7 @@
 
 - **Tarih:** 2026-11-30
 - **Durum:** kabul edildi
-- **Karar verenler:** Yusuf Eren Nalbant, Ahmet
+- **Karar verenler:** Yusuf Eren Nalbant, Ahmet Emre Kurt
 
 ## Bağlam
 
@@ -26,15 +26,28 @@ cevabında bekliyor.
   maruziyetleri için `sum(min(w1, w2))` overlap sonucu da döner.
 - `CASH:<currency>` birden fazla banka veya nakit satırını birleştirdiği için etiketi tek bir satır
   adı değil, `Nakit ve mevduat (<currency>)` olur.
-- Bir raporun FTD ağırlıkları 1'e tamamlanmıyorsa net fark, o fona özel `Fon düzeyi diğer varlık
-  ve yükümlülükler` yaprağında açıkça gösterilir; holding satırlarında görünmeyen pay kaybolmaz.
+- Bir raporun FTD ağırlıkları 1'e tamamlanmıyorsa kalan pay kaybolmaz; rapor özetinden iki ayrı,
+  fona özel yaprakla gösterilir (#49):
+  - `(FTD − FPD) / FTD` → `Fon düzeyi diğer varlık ve yükümlülükler (<fon>)`: hazır değerler,
+    alacaklar, diğer varlıklar ve borçlar. Holding değildir ama fon değerinin parçasıdır.
+  - `FPD/FTD − Σw` → `Tabloda açıklanmayan fark (<fon>)`: tablonun FPD'yi açıklamayan kısmı
+    (eksik veya yanlış okunmuş satır, hem tabloda hem hazır değerlerde sayılan kalem). Yalnız
+    mutlak değeri %0,05'in üstündeyse eklenir; altı satır yuvarlamasıdır. Bu satır bir bilanço
+    kalemi gibi etiketlenmez, çünkü hesaplamanın eksik kalan kısmını görünür tutar.
+- Bu artık yapraklar enstrüman değildir: doğrudan ve look-through HHI yalnız enstrüman yaprakları
+  üzerinden hesaplanır. Aksi halde IRF'in kendi ~%12'lik fon düzeyi satırı tek başına HHI'yı
+  muhasebe kaynaklı olarak ~%14 artırırdı.
 - `compare_with` fonunun incelenmiş başarılı raporu yoksa ana fon sonucu yine `200` döner;
-  `overlap=null` ve açıklayıcı bir uyarı kullanılır.
+  `overlap=null` ve açıklayıcı bir uyarı kullanılır. Fon kodunun hiç kaydı yoksa uyarı bunu
+  ayrıca söyler ("fon kodunu kontrol edin").
 
 ## Sonuçları
 
 - API yalnız doğrulanmış FTD (`weight_basis=total`) verisini üretim sonucu olarak sunar.
 - Hangi doküman ve run'ın kullanıldığı `inputs` alanında açıklanır; sonuç yeniden üretilebilir.
+- Artık yapraklar açılmış yaprak sayıldığı için kapsama oranı biraz yükselir: tamamen yüklenmiş ve
+  incelenmiş veritabanında IRF %99,00'dan %99,12'ye çıkar (Akif'in #49 ölçümü). Demoda anılan
+  sayı budur.
 - Rapor tarihleri farklı olabilir; fark `max_date_gap_days` ile bilgi olarak döner, tek başına hata
   veya uyarı sayılmaz.
 - Frontend tipleri backend OpenAPI belgesinden üretilir; provisional exposure sözleşmesi kaldırılır.
