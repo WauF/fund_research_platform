@@ -32,6 +32,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from extraction import isin as isin_check
+from extraction.evaluate import DRAFT_MARK
 from extraction.numbers import NumberFormat, parse_number, parse_percent
 from schemas.holding import FUND_CODE, FUND_LIKE, ISIN_SHAPE, AssetType
 
@@ -123,6 +124,8 @@ RULES = (
     "Açığa satışta da kural bu. Yalnız Özet'teki borçlarda işaret önemsizdir, program eksi yapar.",
     "Değer sütunu toplam TL değeridir; nominal ya da birim fiyat değil. Para birimi ise "
     "kâğıdın kendi para birimidir (ABD hissesinde USD, değer yine TL).",
+    "Vadeli işlemde de değer, oranlardan önceki tutardır: '86.943.780,00 0,00 0,00 0,00' "
+    "satırında değer 86.943.780,00'dır, üç sıfır oranlardır.",
     "İki oran varsa (FPD ve FTD): FPD oranını yazın. Satırda yalnız biri basılıysa onu yazın "
     "ve not düşün.",
     "Tek oran varsa: onu yazın, hangi tabana göre olduğunu araştırmayın. Grup içindeki pay "
@@ -142,7 +145,8 @@ RULES = (
     "bırakın. Raporda kod basılı değilse nota 'kod KAP'tan' ya da 'kod bulunamadı' yazın.",
     "Döviz ve nakit satırları portföy tablosunda basılıysa, oranı 0 olsa da yazılır. Yalnız "
     "özet tabloda geçen 'hazır değerler' satır olarak yazılmaz.",
-    "Emin olmadığınız satırı atlamayın: yazın ve Not sütununda açıklayın.",
+    "Emin olmadığınız satırı atlamayın: yazın ve Not sütununda açıklayın. Sonra dönecekseniz not "
+    "TASLAK ile başlasın; TASLAK kalan dosya puanlanmaz.",
 )
 
 
@@ -285,8 +289,12 @@ def _text(value) -> str:
 
 
 def _typed(value, where: str, errors: list[str]) -> str:
-    """A number as the labeller typed it. A cell Excel turned into a number or a date is refused:
-    it was read with Excel's own number format, so 1,234 may already mean something else."""
+    """A cell as the labeller typed it. One that Excel turned into a number or a date is refused: it
+    was read with Excel's own format, so 1,234 may already mean something else, and a code has lost
+    its leading zeros. So is a formula."""
+    if isinstance(value, str) and value.startswith("="):
+        errors.append(f"{where}: hücrede formül var; basılı olanı yazın")
+        return ""
     if value is None or isinstance(value, str):
         return _text(value)
     errors.append(f"{where}: Excel bunu sayıya ya da tarihe çevirmiş; hücreyi metin yapıp yazın")
@@ -321,22 +329,35 @@ class _Pages:
         self.has_text = any(self.lines)
         self._used: set[tuple[int, int]] = set()
 
-    def quote(self, page: int, typed: str, hints: list[str]) -> str:
-        """The line that prints `typed`, best with one of the hints (ISIN, code, name) on it."""
-        # Not inside a longer number; the next column may be glued to its end (GTM).
-        number = re.compile(rf"(?<![\d.,]){re.escape(typed)}")
-        found = [
-            i
-            for i, line in enumerate(self.lines[page - 1])
-            if (page, i) not in self._used and number.search(line)
-        ]
-        if not found:
-            return ""
-        words = [h.casefold() for h in hints if h]
+    def quote(self, page: int, typed: str, hints: list[str]) -> tuple[str, str]:
+        """(the line that prints `typed`, a doubt about it or "").
+
+        Sure only if the number stands alone, with the same sign, on a line with one of the hints
+        (ISIN, code, first word of the name). Anything less is used as well, but said.
+        """
         lines = self.lines[page - 1]
-        hit = next((i for i in found if any(w in lines[i].casefold() for w in words)), found[0])
-        self._used.add((page, hit))
-        return lines[hit]
+        free = [i for i in range(len(lines)) if (page, i) not in self._used]
+        words = [h.casefold() for h in hints if h]
+        named = {i for i in free if any(w in lines[i].casefold() for w in words)}
+        alone = re.compile(rf"(?<![\d.,(\-−–]){re.escape(typed)}(?![.,]?\d)")
+        glued = re.compile(rf"(?<![\d.,(\-−–]){re.escape(typed)}")  # GTM: '34,671,034.34100.00%'
+        attempts = (
+            (alone, named, ""),
+            (glued, named, "sayı satırda başka bir sayıya yapışık"),
+            (alone, free, "satırda ad, kod ya da ISIN geçmiyor"),
+        )
+        for pattern, where, doubt in attempts:
+            for hit in free:
+                if hit in where and pattern.search(lines[hit]):
+                    self._used.add((page, hit))
+                    return lines[hit], doubt
+        return "", ""
+
+    def prints_isin(self, page: int, isin: str) -> bool:
+        """Anywhere on the page or the next one, also split into two words."""
+        text = " ".join(" ".join(lines) for lines in self.lines[page - 1 : page + 1]).upper()
+        words = set(text.split())
+        return isin in text or any(isin[:i] in words and isin[i:] in words for i in range(6, 12))
 
 
 def _page(raw, where: str, pages: int, errors: list[str]) -> int | None:
@@ -348,7 +369,7 @@ def _page(raw, where: str, pages: int, errors: list[str]) -> int | None:
 
 
 def read_sheet(path: Path, pdf: Path) -> Labels:
-    wb = load_workbook(path, data_only=True)
+    wb = load_workbook(path)  # formulas as they are: a result Excel never saved would be empty
     info = {key: wb[INFO_TAB][f"B{i}"].value for i, (key, _) in enumerate(INFO, 1)}
     out = Labels(_text(info["fund"]))
     errors, warnings = out.errors, out.warnings
@@ -377,7 +398,7 @@ def read_sheet(path: Path, pdf: Path) -> Labels:
     done = f"etiketlendi ({labelled_on.isoformat()}, {labeller}): PDF'ten elle"
     summary, summary_texts = _read_summary(wb[SUMMARY_TAB], fmt, len(pages.lines), out)
     if summary_texts:
-        out.summary["quote"] = pages.quote(
+        out.summary["quote"], _ = pages.quote(
             int(out.summary["page"]), summary_texts["total_value"], ["toplam"]
         )
         if pages.has_text and not out.summary["quote"]:
@@ -397,15 +418,22 @@ def read_sheet(path: Path, pdf: Path) -> Labels:
         value, weight = row["value"], row["weight"]
         typed = _text(cells["value"])
         first_word = (row["name"].split() or [""])[0]
-        quote = pages.quote(row["page"], typed, [row["isin"], row["instrument_code"], first_word])
+        hints = [row["isin"], row["instrument_code"], first_word]
+        quote, doubt = pages.quote(row["page"], typed, hints)
         if pages.has_text and not quote:
             warnings.append(
                 f"{where}: {typed} {row['page']}. sayfanın metninde bulunamadı "
-                "(ya da aynı satır iki kez yazıldı)"
+                "(işareti de aynı olmalı; ya da aynı satır iki kez yazıldı)"
             )
+        elif doubt:
+            warnings.append(f"{where}: {doubt}; doğru satır mı, bakın: {quote[:60]}")
+        if pages.has_text:
+            _check_isin(where, row, quote, pages, warnings)
         values.append((row["asset_type"], value, weight))
         _check_weight(where, row, summary, basis, warnings)
         note = _text(cells["notes"])
+        draft = note.upper().startswith(DRAFT_MARK)  # the labeller isn't done with this row
+        note = f"{done}; {note}" if note else done
         out.rows.append(
             {
                 **{k: str(row[k]) for k in GOLD_FIELDS if k in row},
@@ -414,7 +442,7 @@ def read_sheet(path: Path, pdf: Path) -> Labels:
                 "value": _money(value),
                 "weight": "" if weight is None else _plain(weight),
                 "weight_basis": basis,
-                "notes": f"{done}; {note}" if note else done,
+                "notes": f"{DRAFT_MARK}; {note}" if draft else note,
             }
         )
     if not values and not errors:
@@ -426,6 +454,10 @@ def read_sheet(path: Path, pdf: Path) -> Labels:
 
 def _read_row(cells: dict, where: str, fmt: NumberFormat, pages: int, out: Labels) -> dict:
     errors, warnings = out.errors, out.warnings
+    labels = {key: label for key, label, _ in COLUMNS}
+    for key in ("name", "asset_type", "isin", "instrument_code", "held_fund_code", "currency",
+                "notes"):  # fmt: skip
+        cells[key] = _typed(cells[key], f"{where}, {labels[key]}", errors)
     row = {
         "page": _page(cells["page"], where, pages, errors),
         "name": " ".join(_text(cells["name"]).split()),
@@ -468,8 +500,8 @@ def _read_row(cells: dict, where: str, fmt: NumberFormat, pages: int, out: Label
         if len(errors) == before and row[key] is None:
             if key == "value":
                 errors.append(f"{where}: değer boş")
-            elif not note:
-                errors.append(f"{where}: oran boş; raporda basılı değilse nota yazın")
+            elif "basılı değil" not in note.casefold():
+                errors.append(f"{where}: oran boş; basılı değilse nota 'oran basılı değil' yazın")
     if row["weight"] is not None and abs(row["weight"]) > 1:
         errors.append(f"{where}: oran %100'den büyük")
     return row
@@ -502,10 +534,37 @@ def _read_summary(ws, fmt: NumberFormat, pages: int, out: Labels) -> tuple[dict,
     return amounts, texts
 
 
+def _check_isin(where: str, row: dict, quote: str, pages: _Pages, warnings: list[str]) -> None:
+    """The ISIN against the PDF's own text: the row's line, then its page."""
+    on_line = {w for w in quote.upper().split() if isin_check.is_valid(w)}
+    if on_line and row["isin"] not in on_line:
+        typed = row["isin"] or "boş"
+        warnings.append(f"{where}: ISIN {typed}, ama satırda {', '.join(sorted(on_line))} basılı")
+    elif row["isin"] and not on_line and not pages.prints_isin(row["page"], row["isin"]):
+        warnings.append(f"{where}: {row['isin']} bu sayfada bulunamadı; PDF'e yeniden bakın")
+
+
 def _check_weight(where: str, row: dict, summary: dict, basis: str, warnings: list[str]) -> None:
     """Catches a ratio from the wrong column or line. A hint only: reports have such errors too."""
-    weight = row["weight"]
-    if not summary or not weight or row["asset_type"] == AssetType.DERIVATIVE.value:
+    weight, value = row["weight"], row["value"]
+    if value == 0:
+        warnings.append(f"{where}: değer 0; vadeli işlemde değer, üç sıfırın önündeki tutardır")
+    if not summary or weight is None or row["asset_type"] == AssetType.DERIVATIVE.value:
+        return
+    share = {b: value / summary[b] for b in ("portfolio_value", "total_value") if summary[b]}
+    if weight == 0:  # normal for a currency row that counts as cash, or a very small one
+        if row["asset_type"] != AssetType.CASH.value and any(
+            abs(s) >= Decimal("0.0001") for s in share.values()
+        ):
+            warnings.append(f"{where}: oran 0, ama değeri daha büyük bir orana denk geliyor; bakın")
+        return
+    if (
+        basis == "portfolio"
+        and len(share) == 2
+        and abs(share["total_value"] - weight) < Decimal("0.00006")  # as printed, two decimals
+        and abs(share["portfolio_value"] - weight) > Decimal("0.0001")
+    ):
+        warnings.append(f"{where}: bu FTD oranı gibi duruyor; FPD sütunundakini yazın")
         return
     bases = ["portfolio_value"] if basis == "portfolio" else ["portfolio_value", "total_value"]
     if all(abs(row["value"] / summary[b] - weight) > Decimal("0.001") for b in bases if summary[b]):

@@ -100,3 +100,10 @@ def test_detect_format():
     assert detect_format(gtm) == "en"
     assert detect_format(["0,00", "12"]) is None  # no evidence
     assert detect_format(irf + gtm) is None  # equal evidence: no decision
+
+
+@pytest.mark.parametrize("text", ["(-11,11)", "(−11,11)"])
+def test_negative_twice_is_not_guessed(text):
+    """It used to come out positive."""
+    with pytest.raises(ValueError, match="ambiguous"):
+        parse_number(text, "tr")

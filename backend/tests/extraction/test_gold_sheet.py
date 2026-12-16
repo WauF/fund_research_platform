@@ -196,3 +196,82 @@ def test_commands_never_overwrite_a_sheet_or_a_gold_file(tmp_path):
     assert gold_sheet.main(["convert", "IRF"], tmp_path) == 0
     with pytest.raises(SystemExit, match="--force"):
         gold_sheet.main(["convert", "IRF"], tmp_path)
+
+
+# --- Astra's review -------------------------------------------------------------------------------
+
+
+def edited(column: str, typed, row: int = 2):
+    wb = filled("IRF")
+    wb["Satırlar"].cell(row, COLUMN[column]).value = typed
+    return wb
+
+
+@pytest.mark.parametrize(
+    ("column", "typed", "message"),
+    [
+        ("isin", "=D3", "formül"),  # used to become an empty ISIN, without a word
+        ("value", "=1+1", "formül"),
+        ("instrument_code", 123, "Excel bunu sayıya"),  # 00123 may have been typed
+        ("value", "(-977.400,00)", "sayı biçimine uymuyor"),  # negative twice was positive
+    ],
+)
+def test_what_excel_or_a_typo_changed_is_refused(column, typed, message, tmp_path):
+    (error,) = read(edited(column, typed), tmp_path).errors
+    assert message in error
+
+
+def test_a_row_the_labeller_marked_taslak_stays_taslak(tmp_path):
+    labels = read(edited("notes", "TASLAK: ISIN'e yeniden bakılacak"), tmp_path)
+    path, _ = gold_sheet.write_gold(labels, tmp_path)
+    assert [g.row_no for g in read_gold(path) if g.draft] == [1]
+
+
+def test_an_empty_ratio_needs_its_reason(tmp_path):
+    wb = edited("weight", None)
+    wb["Satırlar"].cell(2, COLUMN["notes"]).value = "ad iki satıra bölünmüş"
+    (error,) = read(wb, tmp_path).errors
+    assert "oran basılı değil" in error
+
+
+@pytest.mark.parametrize(
+    ("column", "typed", "message"),
+    [
+        ("weight", "0,00", "oran 0"),
+        ("weight", "0,26", "FTD oranı"),  # the other ratio on NETGL's line
+        ("isin", "TRAAEFES91A9", "bu sayfada bulunamadı"),  # valid, but another share's
+        ("value", "0,00", "değer 0"),
+    ],
+)
+def test_a_wrong_label_that_looks_fine_is_a_warning(column, typed, message, tmp_path):
+    labels = read(edited(column, typed), tmp_path)
+    assert labels.errors == []
+    assert [w for w in labels.warnings if w.startswith("Satırlar 2:") and message in w]
+
+
+@pytest.mark.parametrize("fund", ["IRF", "ICH", "IRB", "TPC"])
+def test_the_checks_are_quiet_on_correct_labels(fund, tmp_path):
+    """Except where the label or the report really is wrong: futures at 0, and TPC's ratio."""
+    warnings = read(filled(fund), tmp_path, fund).warnings
+    assert [w for w in warnings if "değer 0" not in w and "uyuşmuyor" not in w] == []
+
+
+class OnePage(gold_sheet._Pages):
+    def __init__(self, *lines: str) -> None:
+        self.lines, self._used = [list(lines)], set()
+
+
+def test_a_quote_has_the_same_number_with_the_same_sign():
+    pages = OnePage("AAA -123,45", "AAA (123,45)", "AAA 123,456", "AAA 5.123,45")
+    assert pages.quote(1, "123,45", ["AAA"]) == (
+        "AAA 123,456",
+        "sayı satırda başka bir sayıya yapışık",
+    )
+    assert pages.quote(1, "-123,45", ["AAA"]) == ("AAA -123,45", "")
+
+
+def test_a_line_of_another_instrument_is_doubted():
+    pages = OnePage("BBB 123,45", "AAA 123,45")
+    assert pages.quote(1, "123,45", ["AAA"]) == ("AAA 123,45", "")
+    line, doubt = pages.quote(1, "123,45", ["AAA"])
+    assert line == "BBB 123,45" and "geçmiyor" in doubt
