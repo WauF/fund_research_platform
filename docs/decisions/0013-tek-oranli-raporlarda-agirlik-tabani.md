@@ -1,7 +1,7 @@
 # 0013 — Tek oranlı raporlarda ağırlık tabanı koddan çıkarılır
 
 - **Tarih:** 2026-11-29
-- **Durum:** önerildi (Paket B ve C'nin onayı bekleniyor)
+- **Durum:** önerildi (Paket C'nin onayı bekleniyor; Paket B onayladı, 16.12.2026)
 - **Karar verenler:** Mehmet Akif Çavuş
 
 ## Bağlam
