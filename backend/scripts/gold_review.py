@@ -167,7 +167,10 @@ def scored_fields(row: dict[str, str]) -> list[tuple[str, str]]:
     fields = [
         ("ISIN", row["isin"] or "— (yok)"),
         ("Değer", tr_number(row["value"])),
-        (f"Oran ({row['weight_basis']})", tr_percent(row["weight"])),
+        (
+            f"Oran ({row['weight_basis']})",
+            tr_percent(row["weight"]) if row["weight"] else "— (basılı değil)",
+        ),
         ("Tür", row["asset_type"]),
         ("Fon kodu", row["held_fund_code"] or "—"),
     ]
