@@ -4,7 +4,7 @@ Held-out raporlardaki doğruluk sayısının nasıl hesaplanacağı. Kurallar **
 dondurulur; sonucu görüp kural seçmek ölçümü geçersiz kılar. Komut bu dosyayı okur ve dondurulmamışsa
 held-out'u puanlamaz (`backend/scripts/final_evaluation.py`).
 
-- **Durum:** taslak, ekibin onayı bekleniyor (#57)
+- **Durum:** taslak, ekibin onayı bekleniyor (#57). Onaylayan: Akif (17.12); bekleyen: Yusuf, Ahmet
 - **Donduruldu:** — (tarih buraya yazılır: `YYYY-AA-GG`, onaylayanlar)
 
 ## 1. Ne zaman puanlanır
