@@ -46,7 +46,9 @@ def parse_number(text: str, fmt: NumberFormat) -> Decimal | None:
     if s.startswith("(") and s.endswith(")"):
         negative, s = True, s[1:-1]
     if s and s[0] in _MINUS:
-        negative, s = not negative, s[1:]
+        if negative:
+            raise ValueError(f"{text!r} has brackets and a minus: negative twice is ambiguous")
+        negative, s = True, s[1:]
     if not _PATTERNS[fmt].match(s):
         raise ValueError(f"{text!r} does not match number format {fmt!r}")
     th, dec = _SEP[fmt]

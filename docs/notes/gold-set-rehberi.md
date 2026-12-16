@@ -80,7 +80,9 @@ Puanlama kuralları: [olcum-kurallari.md](olcum-kurallari.md).
     yazılırsa alt fon bağı kopar). Açığa satışta ve başlık türü söylemiyorsa kâğıdın kendi türü yazılır.
 11. **Fon kodu raporda basılı değilse** KAP'tan bulunur ve nota `kod KAP'tan` yazılır. Prompt basılı
     olmayan kodu boş bıraktırdığı için bu satırların nasıl sayılacağı #57'de kararlaştırılır.
-12. Emin olmadığınız satırı atlamayın: yazın ve `notes` sütununa (isteğe bağlı) not düşün.
+12. **Vadeli işlemde değer,** oranlardan önceki tutardır (`86.943.780,00 0,00 0,00 0,00`), 0,00 değil.
+    Geliştirme setinde 76 satır bu yüzden yanlıştı (#80).
+13. Emin olmadığınız satırı atlamayın: yazın ve `notes` sütununa (isteğe bağlı) not düşün.
 
 ## Boş etiket sayfası (held-out)
 Held-out raporlar sıfırdan, Excel dosyasına yazılır: `data/gold/sheets/<KOD>_2026-09.xlsx`. Dosyada
