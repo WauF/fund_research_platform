@@ -6,7 +6,7 @@ import pytest
 
 from extraction.llm import PROMPT_VERSION, extract_with_llm, validate_extraction
 from extraction.llm_client import TruncatedReply, Usage
-from extraction.parts import MIN_LINES, Line, Part, cut, halve, split, table_lines
+from extraction.parts import MIN_LINES, Line, Part, cut, halve, split, tables
 from scripts.ingest_corpus import RECORDED
 from scripts.llm_manual import replay
 from tests.extraction.test_baseline import IRF_META
@@ -82,11 +82,11 @@ def test_the_parts_give_the_same_report_as_one_answer(path):
 @pytest.mark.parametrize("path", REPORTS, ids=lambda p: p.name[:3])
 def test_no_line_of_the_table_is_lost_or_sent_twice(path):
     pages = json.loads(path.read_text(encoding="utf-8"))["pages"]
-    lines = table_lines(pages)
+    rows, totals = tables(pages)
     for size in (MIN_LINES, 25, 80):
         parts = split(pages, size)
-        assert [line for p in parts for line in p.lines] == lines
-        assert all(0 < len(p.lines) <= size for p in parts)
+        assert [line for p in parts for line in p.lines] == rows + totals
+        assert all(0 < len(p.lines) <= size for p in parts if not p.whole)
 
 
 def test_only_the_tables_are_sent():
@@ -179,7 +179,8 @@ def test_the_run_says_it_was_asked_in_parts():
 
 def test_a_report_without_the_titles_is_sent_whole():
     pages = ["BAŞKA BİR ŞABLON\nX 1,00 2,00", "Y 3,00 4,00"]
-    assert len(table_lines(pages)) == 3
+    rows, totals = tables(pages)
+    assert (len(rows), totals) == (3, [])
 
 
 def test_short_parts_are_not_halved_and_tiny_limits_refused():
@@ -205,3 +206,72 @@ def test_a_client_without_parts_gets_the_whole_report():
     client = Whole()
     extract_with_llm(record["pages"], IRF_META, client)
     assert client.user.count("=== PAGE") == len(record["pages"])
+
+
+# --- Astra's review ------------------------------------------------------------------------------
+
+
+def test_a_title_that_wraps_is_found_and_a_row_with_the_same_words_is_not():
+    """GTM's total value table has a row 'A. FON PORTFÖY DEĞERİ TABLOSU: 978...'."""
+    pages = recording("GTM")["pages"]
+    rows, totals = tables(pages)
+    title = "III-FON PORTFÖY DEĞERİ TABLOSU"
+    assert rows[0].text.startswith(title) and 5 < len(totals) < 12
+    wrapped = [p.replace(title, "III-FON PORTFÖY DEĞERİ\nTABLOSU", 1) for p in pages]
+    assert len(tables(wrapped)[0]) == len(rows) + 1
+
+
+def test_the_total_value_table_is_one_request_and_never_cut():
+    for code in ("IRF", "GTM", "NLK", "ZBJ"):
+        *rows, last = split(recording(code)["pages"], 80)
+        assert last.whole and not any(p.whole for p in rows)
+        assert halve(last) == [last] and last.continues is None
+
+
+def test_a_total_closes_the_section():
+    lines = ["Tahvil", "X 1,00 2,00", "GRUP TOPLAMI 1,00 2,00", *["Y 3,00 4,00"] * 20]
+    parts = cut(Part(tuple(Line(1, t) for t in lines)), MIN_LINES)
+    assert parts[1].continues == ""  # not "Tahvil": the rows below it are something else
+
+
+def test_a_row_the_model_leaves_out_of_one_part_is_reported():
+    """GTM's lots are too small for the totals to notice."""
+    record = recording("GTM")
+    model = ModelThatReads(record)
+    answer = model.complete_json
+
+    def forgets_one(*args):
+        reply = json.loads(answer(*args))
+        if len(model.seen) == 4:
+            reply["rows"].pop(3)
+        return json.dumps(reply)
+
+    model.complete_json = forgets_one
+    got = extract_with_llm(record["pages"], replay(record)[0].meta, model)
+    issues = validate_extraction(got, record["pages"]).issues
+    assert [i.code for i in issues].count("row_not_extracted") == 2  # this one and MPARK
+
+
+def test_a_report_whose_tables_are_not_recognised_does_not_cost_hundreds_of_requests():
+    record = recording("SUA")
+    pages = [p.replace("TABLOSU", "LİSTESİ") for p in record["pages"]]
+    model = ModelThatReads(record)
+    got = extract_with_llm(pages, replay(record)[0].meta, model)
+    assert model.seen == [] and "requests needed" in got.errors[0]
+
+
+def test_retries_count_towards_the_limit():
+    record = recording("GTM")
+    model = ModelThatReads(record, max_rows=-1)
+    got = extract_with_llm(record["pages"], replay(record)[0].meta, model)
+    assert len(model.seen) == 40 and got.errors[-1].endswith("stopped after 40 requests")
+
+
+def test_each_report_has_its_own_usage():
+    record = recording("SUB")
+    meta = replay(record)[0].meta
+    model = ModelThatReads(record)
+    first = extract_with_llm(record["pages"], meta, model).usage
+    model.left = list(model.report["rows"])
+    second = extract_with_llm(record["pages"], meta, model).usage
+    assert first.requests == second.requests == 2 and first is not second

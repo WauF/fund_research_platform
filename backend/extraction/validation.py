@@ -14,8 +14,9 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 from extraction import isin as isin_mod
-from extraction.identity import check_identity, fund_code_in, printed_rows
+from extraction.identity import check_identity, fund_code_in, printed_rows, unused_rows
 from extraction.numbers import parse_number
+from extraction.parts import tables
 from schemas.holding import FUND_LIKE, AssetType, Holding, ReportSummary, Status, WeightBasis
 
 # Tolerances. The weight tolerance is the ±3% from the presentation; the TL tolerances absorb
@@ -315,6 +316,15 @@ def validate_report(
         if known_funds is not None and h.held_fund_code not in {None, *known_funds}:
             message = f"KAP lists no fund with the code {h.held_fund_code}"
             issues.append(Issue("fund_code_unknown", message, h.row_no))
+
+    table, totals = tables(pages)
+    if totals:  # otherwise the table's end is unknown, and other tables would look like lost rows
+        # A row whose quote wasn't found is flagged for that; its real line is not lost as well.
+        unplaced = {abs(h.value) for h in holdings if h.row_no not in printed}
+        for line in unused_rows([row.text for row in table], printed.values()):
+            if unplaced & {abs(n) for n in _numbers_in(line)}:
+                continue
+            issues.append(Issue("row_not_extracted", f"printed, but not extracted: {line}"))
 
     if summary is None:
         issues.append(Issue("summary_missing", "no fund total value table: totals not checked"))

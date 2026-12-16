@@ -18,7 +18,7 @@ import json
 import re
 from collections import Counter
 from collections.abc import Set
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Literal, Protocol
 from uuid import UUID, uuid4
@@ -101,6 +101,7 @@ portfolio table as JSON. Rules:
 
 
 SCHEMA = LLMReport.model_json_schema()
+MAX_REQUESTS = 40  # per report; GTM, our longest table, needs 8
 PARTS_VERSION = "parts-1"  # how extraction.parts cuts a report; part of a live run's prompt version
 
 
@@ -256,12 +257,12 @@ def extract_with_llm(
         result.holdings, result.summary, result.errors = convert(report, meta, run_id)
         return result
 
-    before = replace(client.usage)
+    client.usage = Usage()
     answers = _ask_in_parts(split(pages, max_lines), client)
     raw = json.dumps({"parts": [a.raw for a in answers]}, ensure_ascii=False)
     version = f"{PROMPT_VERSION}/{PARTS_VERSION}"
     result = LLMExtraction(meta, [], None, client.model, version, raw, run_id)
-    result.usage = client.usage.since(before)
+    result.usage = client.usage
     report, problems = _merge(answers)
     if report is not None:
         result.holdings, result.summary, result.errors = convert(report, meta, run_id)
@@ -278,10 +279,17 @@ class _Answer:
 
 def _ask_in_parts(parts: list[Part], client: LLMClient) -> list[_Answer]:
     """One request per part; a part whose answer is cut off is asked again as two halves."""
+    if len(parts) > MAX_REQUESTS:  # its tables weren't recognised: no model gets 85 requests
+        return [_Answer("", None, f"{len(parts)} requests needed, more than {MAX_REQUESTS}")]
     answers = []
     queue = list(parts)
+    asked = 0
     while queue:
         part = queue.pop(0)
+        if asked == MAX_REQUESTS:
+            answers.append(_Answer("", None, f"stopped after {asked} requests"))
+            break
+        asked += 1
         try:
             raw = client.complete_json(SYSTEM_PROMPT, part.render(), SCHEMA)
         except TruncatedReply as exc:
@@ -314,7 +322,7 @@ def _merge(answers: list[_Answer]) -> tuple[LLMReport | None, list[str]]:
     if sum(count > 0 for count in by_format.values()) > 1:
         problems.append(f"the parts disagree on the number format; {number_format} is used")
     summaries = [r.summary for r in reports if r.summary is not None]
-    if len({(s.portfolio_value_text, s.total_value_text) for s in summaries}) > 1:
+    if len({s.model_dump_json(exclude={"page", "quote"}) for s in summaries}) > 1:
         problems.append("the parts give different total value tables; the last one is used")
     summary = summaries[-1] if summaries else None
     return LLMReport(number_format=number_format, rows=rows, summary=summary), problems

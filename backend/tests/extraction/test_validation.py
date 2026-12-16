@@ -383,7 +383,7 @@ def test_irf_dropped_row(irf):
     # The loss of ICN (0.05%) is below the 3-point weight tolerance; the value sum catches it.
     rows = [h for h in irf.holdings if h.held_fund_code != "ICN"]
     result = validate_report(rows, irf.summary, IRF_PAGES)
-    assert codes(result) == ["holdings_value_mismatch"]
+    assert codes(result) == ["holdings_value_mismatch", "row_not_extracted"]
     assert all(h.status is Status.NEEDS_REVIEW for h in result.holdings)
 
 

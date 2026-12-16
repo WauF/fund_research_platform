@@ -28,10 +28,17 @@ class LLMSettings(BaseSettings):
     model: str = ""
     timeout: float = 300
     max_lines: int = MAX_LINES
+    # Added to every request as it is, for what only some servers know. A Qwen3 on vLLM needs
+    # {"chat_template_kwargs": {"enable_thinking": false}, "max_tokens": 16000}
+    extra_body: dict = {}
 
 
 class LLMNotConfigured(ValueError):
     """Some of the LLM settings are missing."""
+
+
+class UnusableReply(ValueError):
+    """The model gave no answer to use: refused, filtered or empty."""
 
 
 class TruncatedReply(ValueError):
@@ -40,35 +47,28 @@ class TruncatedReply(ValueError):
 
 @dataclass
 class Usage:
-    """What a run asked of the model. Tokens are None if the server doesn't report them."""
+    """What one report asked of the model.
+
+    unmeasured: requests without a token count (a timeout, a server that doesn't report it). The
+    token numbers are then a lower bound, and must not be read as the whole cost.
+    """
 
     requests: int = 0
     truncated: int = 0
     seconds: float = 0.0
-    prompt_tokens: int | None = None
-    completion_tokens: int | None = None
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    unmeasured: int = 0
 
     def add(self, seconds: float, reported: dict | None) -> None:
         self.requests += 1
         self.seconds = round(self.seconds + seconds, 2)
-        for name in ("prompt_tokens", "completion_tokens"):
-            if isinstance(count := (reported or {}).get(name), int):
-                setattr(self, name, (getattr(self, name) or 0) + count)
-
-    def since(self, before: Usage) -> Usage:
-        """What was used after `before`: one client serves many reports."""
-
-        def tokens(name: str) -> int | None:
-            now = getattr(self, name)
-            return None if now is None else now - (getattr(before, name) or 0)
-
-        return Usage(
-            self.requests - before.requests,
-            self.truncated - before.truncated,
-            round(self.seconds - before.seconds, 2),
-            tokens("prompt_tokens"),
-            tokens("completion_tokens"),
-        )
+        counts = [(reported or {}).get(name) for name in ("prompt_tokens", "completion_tokens")]
+        if all(isinstance(count, int) for count in counts):
+            self.prompt_tokens += counts[0]
+            self.completion_tokens += counts[1]
+        else:
+            self.unmeasured += 1
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -82,13 +82,18 @@ class OpenAICompatibleClient:
         model: str,
         timeout: float = 300,
         max_lines: int = MAX_LINES,
+        extra_body: dict | None = None,
     ) -> None:
+        api_key = api_key.strip()
+        if not api_key.isprintable():  # http.client would put the whole header in its error
+            raise LLMNotConfigured("LLM_API_KEY contains a line break or another control character")
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.model = model
         self.timeout = timeout
         self.max_lines = max_lines
-        self.usage = Usage()
+        self.extra_body = extra_body or {}
+        self.usage = Usage()  # of the current report; extract_with_llm starts a new one
 
     @classmethod
     def from_env(cls) -> OpenAICompatibleClient:
@@ -106,7 +111,7 @@ class OpenAICompatibleClient:
         if not s.base_url or not s.model:
             missing = "LLM_MODEL" if s.base_url else "LLM_BASE_URL"
             raise LLMNotConfigured(f"{missing} is empty; LLM_BASE_URL and LLM_MODEL go together")
-        return cls(s.base_url, s.api_key, s.model, s.timeout, s.max_lines)
+        return cls(s.base_url, s.api_key, s.model, s.timeout, s.max_lines, s.extra_body)
 
     def complete_json(self, system: str, user: str, schema: dict) -> str:
         body = {
@@ -117,6 +122,7 @@ class OpenAICompatibleClient:
                 "type": "json_schema",
                 "json_schema": {"name": "portfolio_report", "schema": schema},
             },
+            **self.extra_body,
         }
         request = urllib.request.Request(
             f"{self.base_url}/chat/completions",
@@ -131,10 +137,14 @@ class OpenAICompatibleClient:
         finally:  # a request that failed took its time too
             self.usage.add(time.monotonic() - began, reply.get("usage"))
         choice = reply["choices"][0]
-        if choice.get("finish_reason") == "length":
+        reason, content = choice.get("finish_reason"), choice["message"].get("content")
+        if reason == "length":
             self.usage.truncated += 1
-            raise TruncatedReply(f"the answer was cut off at {self.usage.completion_tokens} tokens")
-        return choice["message"]["content"]
+            tokens = (reply.get("usage") or {}).get("completion_tokens", "an unknown number of")
+            raise TruncatedReply(f"the answer was cut off after {tokens} tokens")
+        if reason not in (None, "stop") or not isinstance(content, str):
+            raise UnusableReply(f"the model gave no answer (finish_reason {reason!r})")
+        return content
 
 
 def request_hashes(system: str, user: str, schema: dict) -> dict[str, str]:

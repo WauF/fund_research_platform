@@ -16,7 +16,7 @@ from sqlalchemy import func, select
 
 from exposure.service import ExposureNotFoundError, build_fund_graph
 from extraction import ingest
-from extraction.baseline import ReportMeta, UnsupportedTemplate
+from extraction.baseline import ReportMeta
 from extraction.ingest import ingest_baseline
 from extraction.pdf_text import document_text, extract_pages
 from extraction.validation import Issue
@@ -49,6 +49,7 @@ class FakeKap:
         self.listing: dict[str, list[KapReport]] = {}
         self.files: dict[int, bytes] = {}
         self.downloads: list[int] = []
+        self.asked: list[int] = []  # whose attachments were listed
         self.errors: dict[str, KapError] = {}
         self.requests = 0
         self.codes: frozenset[str] | None = None  # None: the list can't be read
@@ -73,6 +74,7 @@ class FakeKap:
         return self.listing.get(code, [])
 
     def attachments(self, report: KapReport) -> list[Attachment]:
+        self.asked.append(report.disclosure_index)
         return [Attachment(f"file{report.disclosure_index}", f"{report.fund_code}.pdf")]
 
     def attachment(self, report: KapReport) -> Attachment:
@@ -897,6 +899,60 @@ def test_a_weight_the_schema_cannot_hold_is_not_saved(session) -> None:
     with pytest.MonkeyPatch.context() as patch:
         changed = replace(result, summary=heavy, printed_total_weights={})
         patch.setattr(ingest, "parse_report", lambda *a: changed)
-        with pytest.raises(UnsupportedTemplate, match="200.00% of the fund"):
+        with pytest.raises(ingest.ImpossibleWeight, match="200.00% of the fund"):
             ingest_baseline(session, document_id=document.id, pages=pages)
     assert count(session, ExtractionRun) == 0
+
+
+# --- Ahmet's review of #54 ------------------------------------------------------------------------
+
+
+def test_an_impossible_weight_does_not_go_to_the_llm(session, store, kap, monkeypatch) -> None:
+    """It is the standard template: a model would read the same row, for money."""
+    real = ingest.parse_report
+
+    def heavy(*args):
+        result = real(*args)
+        total = result.holdings[0].value / 2
+        summary = result.summary.model_copy(update={"total_value": total})
+        return replace(result, summary=summary, printed_total_weights={})
+
+    monkeypatch.setattr(ingest, "parse_report", heavy)
+    llm = FakeLLM(AssertionError("asked about a standard report"))
+    step = research_fund(session, store, kap, "IRF", llm=llm).steps[0]
+    assert (step.outcome, llm.calls) == (Outcome.FAILED, 0)
+    assert "200.00% of the fund" in step.detail
+
+
+def test_only_superseded_reports_that_could_be_ours_are_looked_up(session, store, kap) -> None:
+    """A report loaded from the corpus has no source; that asked KAP about every old correction,
+    on every run."""
+    pages = extract_pages(RAW / "BBF" / "BBF_2026-09.pdf")
+    document, _ = add_document(
+        session, sha256="b" * 64, original_filename="x.pdf", size_bytes=1, storage_key="x"
+    )
+    ingest_baseline(
+        session, document_id=document.id, pages=pages, meta=ReportMeta("BBF", *SEPTEMBER)
+    )
+    march = (date(2026, 3, 1), date(2026, 3, 31), ReportKind.MONTHLY)
+    old = kap.add("BBF", b"", march, Revision.SUPERSEDED)
+    # The week after: AP7's corrected disclosure carried the PDF of the week before.
+    near = kap.add(
+        "BBF", b"", (date(2026, 10, 5), date(2026, 10, 9), ReportKind.WEEKLY), Revision.SUPERSEDED
+    )
+    local = known("somewhere", RAW / "BBF" / "BBF_2026-09.pdf")
+    research_fund(session, store, kap, "BBF", known_files=local)
+    assert near in kap.asked and old not in kap.asked
+
+
+def test_a_storage_error_is_not_a_damaged_pdf(session, store, kap, monkeypatch) -> None:
+    kap.add("NJR", pdf("NJR"))
+    monkeypatch.setattr(chain, "write_ocr", lambda path: None)
+
+    def full(*args):
+        raise OSError("no space left in the bucket")
+
+    monkeypatch.setattr(chain, "_ensure_ocr", full)
+    step = research_fund(session, store, kap, "NJR").steps[0]
+    assert step.outcome is Outcome.FAILED
+    assert "no space left" in step.detail and "PDF" not in step.detail

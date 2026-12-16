@@ -135,12 +135,17 @@ def test_a_fault_in_any_row_is_flagged(name, irb):
     assert hits == tried
 
 
-def test_a_dropped_row_is_flagged_if_it_moves_the_total(irb):
-    """Small rows can't be seen in the total: 0.02% of the portfolio value is the limit."""
-    _, holdings, summary = irb
-    big = [i for i, h in enumerate(holdings) if abs(h.value) / summary.portfolio_value > 0.0003]
-    small = [i for i in range(len(holdings)) if i not in big]
-    hits, tried = caught(drop, irb, big[::4])
+def test_a_dropped_row_is_flagged_however_small(irb):
+    """The totals can't see a row under 0.02% of the portfolio; its unused printed line can."""
+    pages, holdings, summary = irb
+    small = [
+        i
+        for i, h in enumerate(holdings)
+        if abs(h.value) / summary.portfolio_value < Decimal("2e-4")
+    ]
+    hits, tried = caught(drop, irb, small[::3])
     assert tried >= 15 and hits == tried
-    hits, tried = caught(drop, irb, small)
-    assert hits < tried  # known limit, written down rather than claimed
+    changed = drop(list(holdings), small[0])
+    issues = validate_report(changed, summary, pages).issues
+    assert [i.code for i in issues] == ["row_not_extracted"]
+    assert holdings[small[0]].quote in issues[0].message

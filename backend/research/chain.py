@@ -45,7 +45,7 @@ from extraction.baseline import (
     check_template,
     title_fund_code,
 )
-from extraction.ingest import ingest_baseline, ingest_llm
+from extraction.ingest import ImpossibleWeight, ingest_baseline, ingest_llm
 from extraction.llm import LLMClient, LLMExtraction, extract_with_llm
 from extraction.llm_client import RecordedClient, StaleRecording
 from extraction.ocr import ocr_path, write_ocr
@@ -69,6 +69,7 @@ from storage.objects import MissingObject, ObjectStore
 
 LOGGER = logging.getLogger(__name__)
 CUTOFF = 0.0005  # decision 0002, the same default as GET /funds/{code}/exposure
+WRONG_WEEK = timedelta(days=7)
 MAX_FUNDS = 80  # a guard, not a target: IRF's tree has 35 funds above the cut-off
 
 
@@ -325,10 +326,16 @@ def _retire(ctx: _Context, code: str, superseded: list[KapReport]) -> None:
     used. Not being able to check is this fund's failure, not something to pass over.
     """
     sources.mark_superseded(ctx.session, [r.disclosure_index for r in superseded])
-    if not ctx.known_files or not sources.has_unsourced_documents(ctx.session, code):
+    if not ctx.known_files or not superseded:
         return
+    unsourced = sources.unsourced_periods(ctx.session, code)
     for report in superseded:
         if sources.get_source(ctx.session, report.disclosure_index):
+            continue
+        # Only a report that could be one of those documents is worth a request, on every run. A
+        # week of slack: AP7's corrected disclosure carried the PDF of the week before.
+        first, last = report.period_start - WRONG_WEEK, report.period_end + WRONG_WEEK
+        if not any(start <= last and end >= first for start, end in unsourced):
             continue
         for attachment in ctx.kap.attachments(report):
             known = ctx.known_files.get(attachment.file_id)
@@ -414,15 +421,18 @@ def _extract(
         body, _ = ctx.store.open(document.storage_key)
         pdf.write_bytes(body.read())
         try:
-            if is_scanned(extract_pages(pdf)):
-                _ensure_ocr(ctx, pdf, document.sha256)
-            pages, text_source = document_text(pdf)
-        except FileNotFoundError as exc:  # tesseract or pdftoppm
-            return None, Outcome.NEEDS_OCR, f"scanned PDF, and {exc.filename} is not installed"
-        except subprocess.CalledProcessError as exc:
-            return None, Outcome.FAILED, f"OCR failed: {exc.cmd[0]} exited with {exc.returncode}"
+            scanned = is_scanned(extract_pages(pdf))
         except Exception as exc:  # pdfplumber raises many types on a damaged file
             return None, Outcome.FAILED, f"the PDF can't be read: {type(exc).__name__}: {exc}"
+        if scanned:
+            try:
+                _ensure_ocr(ctx, pdf, document.sha256)
+            except FileNotFoundError as exc:  # tesseract or pdftoppm
+                return None, Outcome.NEEDS_OCR, f"scanned PDF, and {exc.filename} is not installed"
+            except subprocess.CalledProcessError as exc:
+                reason = f"OCR failed: {exc.cmd[0]} exited with {exc.returncode}"
+                return None, Outcome.FAILED, reason
+        pages, text_source = document_text(pdf)
 
     try:
         known_funds = ctx.kap.known_codes()
@@ -439,6 +449,8 @@ def _extract(
             issues += _identity_issues(pages, report)
         run = ingest_baseline(ctx.session, pages=pages, meta=meta, extra_issues=issues, **save)
         return run, Outcome.OK, ""
+    except ImpossibleWeight as exc:  # the standard template, so an LLM would read the same
+        return None, Outcome.FAILED, str(exc)
     except UnsupportedTemplate as exc:
         reason = str(exc)
 
@@ -458,7 +470,7 @@ def _extract(
         except (OSError, ValueError, KeyError, IndexError) as exc:
             error = f"{type(exc).__name__}: {exc}"
             if client is ctx.llm:
-                _log_llm(ctx, report, document, {"failed": error})
+                _log_llm(ctx, report, document, {"failed": error, **_used(ctx.llm)})
             return None, Outcome.FAILED, f"LLM call failed: {error}"
         if client is ctx.llm:
             _log_llm(ctx, report, document, _llm_result(extraction))
@@ -467,11 +479,20 @@ def _extract(
             why = extraction.errors[0] if extraction.errors else "no rows"
             return None, Outcome.FAILED, f"LLM output not usable: {why[:200]}"
         issues = [*_identity_issues(pages, report), *_period_issues(pages, report)]
-        run = ingest_llm(
-            ctx.session, extraction=extraction, pages=pages, extra_issues=issues, **save
-        )
+        try:
+            run = ingest_llm(
+                ctx.session, extraction=extraction, pages=pages, extra_issues=issues, **save
+            )
+        except ImpossibleWeight as exc:
+            return None, Outcome.FAILED, str(exc)
         return run, Outcome.OK, ""
     return None, Outcome.NEEDS_LLM, reason
+
+
+def _used(llm: LLMClient) -> dict:
+    """What the last report cost so far; a failed one costs too."""
+    usage = getattr(llm, "usage", None)
+    return usage.as_dict() if usage else {}
 
 
 def _llm_result(extraction: LLMExtraction) -> dict:

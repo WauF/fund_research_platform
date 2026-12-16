@@ -10,7 +10,7 @@ from extraction.llm_client import (
     LLMNotConfigured,
     OpenAICompatibleClient,
     TruncatedReply,
-    Usage,
+    UnusableReply,
 )
 
 
@@ -101,20 +101,53 @@ def test_a_cut_off_answer_is_noticed(monkeypatch):
     assert (client.usage.requests, client.usage.truncated) == (1, 1)
 
 
-def test_usage_adds_up_and_counts_failures(monkeypatch):
+def test_usage_adds_up_and_says_what_was_not_measured(monkeypatch):
     used = {"prompt_tokens": 100, "completion_tokens": 20}
     client = answering(monkeypatch, reply("a", usage=used), TimeoutError(), reply("b", usage=used))
     client.complete_json("s", "u", {})
     with pytest.raises(TimeoutError):
         client.complete_json("s", "u", {})
-    before = Usage(**client.usage.as_dict())
     client.complete_json("s", "u", {})
-    assert (client.usage.requests, client.usage.prompt_tokens) == (3, 200)
-    last = client.usage.since(before)
-    assert (last.requests, last.prompt_tokens, last.completion_tokens) == (1, 100, 20)
+    u = client.usage
+    assert (u.requests, u.prompt_tokens, u.completion_tokens, u.unmeasured) == (3, 200, 40, 1)
 
 
-def test_unreported_tokens_stay_unknown(monkeypatch):
-    client = answering(monkeypatch, reply("a"))
+def test_a_cut_off_answer_names_its_own_tokens(monkeypatch):
+    def used(n):
+        return {"prompt_tokens": 1, "completion_tokens": n}
+
+    client = answering(monkeypatch, reply("a", usage=used(900)), reply("{", "length", used(512)))
     client.complete_json("s", "u", {})
-    assert client.usage.prompt_tokens is None  # not 0: it wasn't measured
+    with pytest.raises(TruncatedReply, match="after 512 tokens"):
+        client.complete_json("s", "u", {})
+
+
+@pytest.mark.parametrize("bad", [reply("{}", "content_filter"), reply(None)])
+def test_a_filtered_or_empty_answer_is_not_used(monkeypatch, bad):
+    with pytest.raises(UnusableReply):
+        answering(monkeypatch, bad).complete_json("s", "u", {})
+
+
+def test_a_key_with_a_line_break_never_reaches_a_header():
+    """http.client would raise an error that contains it, and errors are logged."""
+    assert OpenAICompatibleClient("http://x", "secret\n", "m").api_key == "secret"
+    with pytest.raises(LLMNotConfigured) as caught:
+        OpenAICompatibleClient("http://x", "sec\nret", "m")
+    assert "sec" not in str(caught.value).replace("LLM_API_KEY", "")
+
+
+def test_extra_settings_for_one_kind_of_server(no_llm, monkeypatch):
+    no_llm.write_text(
+        "LLM_BASE_URL=http://gpu/v1\nLLM_MODEL=qwen\n"
+        'LLM_EXTRA_BODY={"chat_template_kwargs": {"enable_thinking": false}, "max_tokens": 9}\n'
+    )
+    client = OpenAICompatibleClient.if_configured()
+    sent = {}
+
+    def fake_urlopen(request, timeout):
+        sent.update(json.loads(request.data))
+        return io.BytesIO(json.dumps(reply("{}")).encode())
+
+    monkeypatch.setattr(llm_client.urllib.request, "urlopen", fake_urlopen)
+    client.complete_json("s", "u", {})
+    assert sent["chat_template_kwargs"] == {"enable_thinking": False} and sent["max_tokens"] == 9

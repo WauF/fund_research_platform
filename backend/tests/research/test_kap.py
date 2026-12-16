@@ -3,7 +3,7 @@
 import csv
 import http.client
 import json
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -188,6 +188,32 @@ def test_fund_list_is_cached(tmp_path: Path) -> None:
     web = FakeWeb(IRF)
     web.client(tmp_path).reports("IRF")
     assert not any("YatirimFonlari" in url for _, url in web.calls)
+
+
+@pytest.mark.parametrize(("days_old", "lists_fetched"), [(0, 0), (3, 1)])
+def test_a_fund_newer_than_the_cached_list(tmp_path: Path, days_old, lists_fetched) -> None:
+    """A fund KAP added since was reported as not on KAP for up to a week."""
+    fetched = datetime.now(UTC) - timedelta(days=days_old, minutes=1)
+    record = {"fetched_at": fetched.isoformat(), "funds": {"AAA": "0" * 32}}
+    (tmp_path / "fund_directory.json").write_text(json.dumps(record), encoding="utf-8")
+    web = FakeWeb(IRF)
+    client = web.client(tmp_path)
+    if lists_fetched:
+        assert len(client.reports("IRF")) == 3
+    for _ in range(2):  # a code that really isn't there asks for the list once, not every time
+        with pytest.raises(KapError, match="no fund with the code ZZZ"):
+            client.reports("ZZZ")
+    assert sum("YatirimFonlari" in url for _, url in web.calls) == lists_fetched
+
+
+def test_known_codes_come_from_a_fresh_list(tmp_path: Path) -> None:
+    fetched = datetime.now(UTC) - timedelta(days=3)
+    record = {"fetched_at": fetched.isoformat(), "funds": {"AAA": "0" * 32}}
+    (tmp_path / "fund_directory.json").write_text(json.dumps(record), encoding="utf-8")
+    web = FakeWeb(IRF)
+    client = web.client(tmp_path)
+    assert {"IRF", "FGS"} <= client.known_codes() and "AAA" not in client.known_codes()
+    assert sum("YatirimFonlari" in url for _, url in web.calls) == 1
 
 
 def test_unknown_fund() -> None:

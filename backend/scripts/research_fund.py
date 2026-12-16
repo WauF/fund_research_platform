@@ -83,7 +83,13 @@ def print_result(result: Research) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("fund", help="KAP fund code, e.g. IRF")
-    parser.add_argument("--as-of", type=date.fromisoformat, metavar="YYYY-MM-DD")
+    parser.add_argument(
+        "--as-of",
+        type=date.fromisoformat,
+        metavar="YYYY-MM-DD",
+        help="research the report closest to this date. The exposure screen still shows the fund's"
+        " newest stored report until it can be asked for a date (issue #67)",
+    )
     parser.add_argument("--cutoff", type=float, default=CUTOFF)
     parser.add_argument("--max-funds", type=int, default=MAX_FUNDS)
     parser.add_argument("--delay", type=float, default=3.0, help="seconds between KAP requests")

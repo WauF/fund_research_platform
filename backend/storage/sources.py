@@ -1,6 +1,7 @@
 """Repository functions for document_sources: where a document was published (decision 0015)."""
 
 from collections.abc import Collection
+from datetime import date
 
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
@@ -69,16 +70,16 @@ def fund_sources(session: Session, fund_code: str) -> dict[int, list[DocumentSou
     return found
 
 
-def has_unsourced_documents(session: Session, fund_code: str) -> bool:
-    """Is there a report of this fund that was loaded without saying where KAP published it?"""
+def unsourced_periods(session: Session, fund_code: str) -> list[tuple[date, date]]:
+    """Periods of this fund's reports that were loaded without saying where KAP published them."""
     sourced = select(DocumentSource.document_id).where(DocumentSource.fund_code == fund_code)
     query = (
-        select(ExtractionRun.id)
-        .join(HoldingRow, HoldingRow.extraction_run_id == ExtractionRun.id)
+        select(HoldingRow.period_start, HoldingRow.period_end)
+        .join(ExtractionRun, HoldingRow.extraction_run_id == ExtractionRun.id)
         .where(HoldingRow.fund_code == fund_code, ExtractionRun.document_id.not_in(sourced))
-        .limit(1)
+        .distinct()
     )
-    return session.scalar(query) is not None
+    return [(start, end) for start, end in session.execute(query)]
 
 
 def standing(published: list[DocumentSource]) -> DocumentSource | None:
