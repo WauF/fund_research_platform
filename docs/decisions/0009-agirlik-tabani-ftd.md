@@ -1,7 +1,7 @@
 # 0009 — Kayıtlar hangi ağırlık tabanıyla saklanır (FPD mi FTD mi)
 
 - **Tarih:** 2026-11-07
-- **Durum:** önerildi (Paket B'nin onayı bekleniyor)
+- **Durum:** kabul edildi (16.12.2026, Paket B onayı). `build_graph` yalnız `weight_basis = total` ile look-through'a hazır sayılıyor
 - **Karar verenler:** Mehmet Akif Çavuş
 
 ## Bağlam

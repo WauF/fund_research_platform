@@ -1,7 +1,7 @@
 # 0011 — KAP'ın Java sarmalındaki PDF'ler
 
 - **Tarih:** 2026-11-29
-- **Durum:** önerildi (Paket A ve C'nin onayı bekleniyor)
+- **Durum:** önerildi (Paket A ve C'nin onayı bekleniyor; Paket B de onayladı, #29)
 - **Karar verenler:** Ahmet Emre Kurt
 
 ## Bağlam
