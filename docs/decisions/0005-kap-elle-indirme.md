@@ -1,7 +1,7 @@
 # 0005 — KAP raporları elle indirilir
 
 - **Tarih:** 2026-10-25
-- **Durum:** kabul edildi
+- **Durum:** kabul edildi; [0015](0015-kap-otomatik-kesif.md) kabul edilince onunla değişir
 - **Karar verenler:** Mehmet Akif Çavuş
 
 ## Bağlam

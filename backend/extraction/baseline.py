@@ -156,6 +156,12 @@ def check_template(pages: list[str]) -> list[str]:
     raise UnsupportedTemplate("no 'A-)Fonun Adı' line: not the standard template")
 
 
+def title_fund_code(pages: list[str]) -> str | None:
+    """The fund code a standard report's title starts with; None if it prints no code (ETFs)."""
+    match = _FUND_PREFIX.match(check_template(pages)[0].strip())
+    return match.group(1) if match else None
+
+
 def detect_meta(pages: list[str]) -> ReportMeta:
     """Fund code, period and report kind from the report header.
 

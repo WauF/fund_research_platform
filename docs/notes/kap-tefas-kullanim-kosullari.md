@@ -1,6 +1,6 @@
 # KAP ve TEFAS verisinin kullanımı (taslak)
 
-- **Durum:** taslak; aşağıdaki "Doğrulanacaklar" bölümü elle kontrol edilmeden kesinleşmez.
+- **Durum:** KAP koşulları 16.12.2026'da doğrulandı; açık işler aşağıda.
 - **Sorumlu:** Mehmet Akif Çavuş (Paket A)
 - **Tarih:** 2026-10-31
 
@@ -11,34 +11,34 @@ gerektiğini toplar. Hukuki görüş değildir; şüpheli bir noktada danışman
 ## Projede kullanım
 | Kaynak | Ne alıyoruz | Nasıl | Nerede duruyor |
 |---|---|---|---|
-| KAP | Fonların portföy dağılım raporları (PDF) | Elle, tek tek ([0005](../decisions/0005-kap-elle-indirme.md)) | Link + SHA-256 `data/corpus.csv`'de; PDF'ler yerelde (repoda olup olmayacağı [0007](../decisions/0007-pdfler-repoda.md)) |
+| KAP | Fonların portföy dağılım raporları (PDF) | Eylül corpus'u elle ([0005](../decisions/0005-kap-elle-indirme.md)), sonrası koddan ([0015](../decisions/0015-kap-otomatik-kesif.md)) | Eylül: link + SHA-256 `data/corpus.csv`'de, PDF'ler `data/raw/`. Koddan çekilenler: PDF ve OCR metni nesne deposunda (SeaweedFS), kaynağı `document_sources` tablosunda; süre sınırı yok. Standart dışı raporun tam metni, tanımlıysa `LLM_BASE_URL`'deki modele gönderilir. PDF'ler yerelde (repoda olup olmayacağı [0007](../decisions/0007-pdfler-repoda.md)) |
 | TEFAS | Günlük fon fiyatları (getiri serileri, Paket B) | Henüz başlanmadı | — |
 
 - Amaç akademik (CSE 496 bitirme projesi), ticari değil.
 - Veriler herkese açık yayımlanan bildirimler; kişisel veri içermiyor.
 - Her çıkarılan değer kaynağına (rapor, sayfa, alıntı) bağlı; arayüzde kaynak gösterilir.
-- Ham PDF'ler projenin dışına dağıtılmaz. Repo gizli kalmalı; 0007'de B veya C seçilirse bu şart.
+- Ham PDF'ler projenin dışına dağıtılmaz. Repo gizli kalmalı (0007'de B seçildi, bu şart).
 
-## Bilinenler
-- KAP fon bilgi sayfaları robots.txt ile otomatik taramayı yasaklıyor (sunum, slayt 5;
-  12.10.2026'da bakıldı). Bu yüzden indirme elle yapılıyor ve otomatik bir keşif (discovery)
-  aracı yazılmayacak.
-- KAP dosya linklerindeki kimlik, yükleme zamanını içeriyor ([0005](../decisions/0005-kap-elle-indirme.md));
-  bunu kullanmak ek istek gerektirmiyor.
+## Doğrulananlar (16.12.2026, tarayıcıda)
+- **KAP telif ve çekince bildirimi**
+  (<https://kap.org.tr/tr/icerik/Diger/telif-hakki-ve-cekince-ihbari>): bilgiler yalnızca bilgi edinme
+  amacıyla kullanılabilir. MKK'nın önceden yazılı izni olmadan kopyalamak, çoğaltmak, dağıtmak ve
+  ileride kullanmak üzere saklamak yasak. Akademik kullanım için bir istisna yazmıyor.
+- **kap.org.tr/robots.txt:** 404. 12.10.2026'daki tarama yasağı artık yayımlanmıyor.
+- **tefas.gov.tr/robots.txt:** `/api/`, `/private/`, `/_next/` ve `/static/` herkese kapalı. Fiyat verisi
+  `/api/` altından otomatik çekilemez (Paket B, getiri serileri).
+- KAP dosya linklerindeki kimlik yükleme zamanını içeriyor
+  ([0005](../decisions/0005-kap-elle-indirme.md)); bunu kullanmak ek istek gerektirmiyor.
 
-## Doğrulanacaklar (elle, tarayıcıda)
-- [ ] kap.org.tr sayfa altındaki "Kullanım Koşulları" / "Yasal Uyarı" metni: içeriğin
-      çoğaltılması, saklanması ve türetilmiş veri olarak gösterilmesi hakkında ne diyor?
-      İlgili maddeyi ve erişim tarihini buraya alıntılayın.
-- [ ] kap.org.tr/robots.txt güncel içeriği (hangi yollar kapalı; `/tr/api/file/download/` dahil mi?).
-- [ ] tefas.gov.tr sayfa altındaki yasal uyarı / kullanım koşulları: fiyat verisinin indirilmesi
-      ve uygulamada gösterilmesi hakkında ne diyor? Toplu indirmeye izin veriliyor mu?
-- [ ] tefas.gov.tr/robots.txt güncel içeriği.
-- [ ] Belirsizlik kalırsa: danışmana kısa bir e-posta (akademik kullanım, gizli repo, kaynak
-      gösterimi) ve cevabı `docs/decisions/` altına not.
+## Açık işler
+- [ ] **MKK'dan yazılı izin istenmeli** (kapdestek@mkk.com.tr): akademik kullanım, düşük hacim, kaynak
+      gösterimi, PDF'lerin saklanması.
+- [ ] **Repo herkese açık ve `data/raw/` altında KAP PDF'leri var.** Bu dağıtımdır.
+      [0007](../decisions/0007-pdfler-repoda.md) "repo gizli kalır" ve "saklamayı yasaklayan bir madde
+      çıkarsa bu karar yeniden açılır" diyor; ikisi de gerçekleşti. En az: repo gizliye alınır (Ahmet).
+- [ ] tefas.gov.tr kullanım koşulları metni (Paket B ile).
 
-Bu kontroller bu oturumda yapılamadı: iki sitenin sayfalarına buradan erişilemedi.
-
-## Sonuç (doğrulamadan sonra doldurulacak)
-- KAP: …
-- TEFAS: …
+## Sonuç
+- **KAP:** teknik olarak erişilebilir, yazılı izin olmadan saklama ve dağıtım koşullara aykırı. İzin
+  gelene kadar yalnızca gereken raporlar, düşük hacimde ve dağıtılmadan kullanılır.
+- **TEFAS:** koşul metni doğrulanmadı; API yolu robots.txt ile kapalı.

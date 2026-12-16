@@ -289,3 +289,20 @@ taranmış) açıkça "desteklenmiyor" olarak reddediliyor. LLM çıkarımı bu 
     yeniden okuma aynı hatayı tekrarlar, işe yaramaz); ayrışan 4 satır (NJR 31, 37, 39, 40) görüntüden
     okundu, 2'si yanlıştı. NLK'de ayrışma yok. Bir satırdaki düzeltme o satırı incelenmiş sayar; ayrıca
     not yazarak çözmek gerekmez.
+23. **Dönemi KAP söylüyor, başlıktan çözmeye gerek yok (16.12).** Bildirim listesinde her raporun birimi
+    (`AB` ay, `HB` hafta) ve numarası var. Haftalar ISO değil, yılın ilk pazartesisinden sayılıyor: 39. hafta
+    28.09–02.10. AP7'nin elle çözülen haftalarının hepsiyle aynı.
+    **Elle tarihlemede iki hata çıktı:**
+    - IRF, TPC, ECA, IDY (ve benzeri) `corpus.csv`'de haftalık (28.09–02.10) yazıyor ama KAP'a "9. Aylık"
+      bildirilmiş. İçerik de ay sonunu gösteriyor: ECA'daki tarihler 30.09'da bitiyor, hiç Ekim yok.
+      "Haftalık Pay Fiyatı" ifadesi haftalık rapor demek değil. Kod KAP'ın dönemini kullanıyor;
+      `corpus.csv`, gold dosyaları ve kayıtlar değiştirilmedi.
+    - USY'nin dosyası yanlış hafta: 28.09–04.10 yazıyordu, ama "40. Hafta" KAP'ta 05–09.10 ve raporun
+      içinde 12.10.2026 tarihi var. `corpus.csv` ve kayıttaki dönem düzeltildi. IRF'ye en yakın rapor
+      KAP'taki 39. hafta; henüz indirilmedi (USY'nin IRF'deki payı %0,283).
+24. **KAP düzeltmeyi işaretliyor; AP7 kopyasının sırrı (16.12).** `_kopya/` altındaki 07–11.09 kopyası bir
+    yeniden yayım değildi: 22.09 14:43'te 37. hafta (14–18.09) bildirimine yanlışlıkla önceki haftanın PDF'i
+    eklenmiş, 16:45'te doğrusuyla düzeltilmiş. KAP ilkini `DUZELTILEN`, ikincisini `DUZENLENEN` diye
+    işaretliyor. PDF başlıkta hafta yazmadığı için hatayı PDF'ten görmek mümkün değildi.
+25. **KAP fon kimlikleri büyük ya da küçük harfli olabilir (16.12).** Yalnız küçük harf kabul eden bir desen
+    36 fonumuzdan 13'ünü kaçırıyordu. FGS ise listede hiç yok (borsa kodu GMSTR ile de).

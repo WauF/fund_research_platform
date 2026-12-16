@@ -116,7 +116,13 @@ def ingest_corpus(
         ):
             outcomes.append(Outcome(code, "skipped", f"document {document.id} already extracted"))
             continue
-        run = ingest_baseline(session, document_id=document.id, pages=pages, meta=meta)
+        try:
+            run = ingest_baseline(
+                session, document_id=document.id, pages=pages, meta=meta, text_source="pdfplumber"
+            )
+        except UnsupportedTemplate as exc:  # the right title, but no rows the baseline can read
+            outcomes.append(Outcome(code, "unsupported", str(exc)))
+            continue
         detail = f"document {document.id}, {len(run.holdings)} rows, {run.status.value}"
         outcomes.append(Outcome(code, "saved", detail))
     return outcomes
@@ -190,7 +196,11 @@ def ingest_recordings(
             )
             continue
         run = ingest_llm(
-            session, document_id=document.id, extraction=extraction, pages=rec["pages"]
+            session,
+            document_id=document.id,
+            extraction=extraction,
+            pages=rec["pages"],
+            text_source=rec["text_source"],
         )
         detail = f"document {document.id}, {len(run.holdings)} rows, {run.status.value}"
         outcomes.append(Outcome(code, "saved", f"{detail} ({extraction.model})"))

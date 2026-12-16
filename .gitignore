@@ -33,3 +33,6 @@ Thumbs.db
 
 # --- Evaluation outputs (uploaded as CI artifacts, not committed) ---
 backend/evaluations/results/
+
+# --- KAP fund list cached by research.kap (decision 0015) ---
+data/kap_cache/

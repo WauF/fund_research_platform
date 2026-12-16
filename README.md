@@ -16,6 +16,7 @@ backend/            Python 3.12 (uv)
   migrations/       Alembic veritabanı migration'ları      — Paket C
   schemas/          Ortak Pydantic şemaları (3 onay)       — Paket A
   extraction/       PDF → Holding çıkarımı (LLM)           — Paket A
+  research/         Fon kodundan KAP keşfi ve tam zincir   — Paket A
   exposure/         Look-through / risk motoru             — Paket B
   tests/            pytest; fixtures/ ve recorded/ (kayıtlı LLM çıktıları)
   evaluations/      Gerçek LLM / piyasa verisi değerlendirmeleri (CI'da çalışmaz)
@@ -130,6 +131,21 @@ cd backend
 uv run python -m scripts.ingest_corpus
 # Web: http://localhost:3000/funds/IRF
 ```
+
+### Fon kodundan tam zincir (KAP)
+
+```bash
+cd backend
+uv run python -m scripts.research_fund IRF --list               # KAP'taki raporlar, indirme yok
+uv run python -m scripts.research_fund IRF                      # en yeni rapor ve alt fonları
+uv run python -m scripts.research_fund IRF --as-of 2026-10-02   # bu tarihe en yakın rapor
+```
+
+Raporu KAP'ta bulur, indirir, çıkarır, doğrular ve alt fonlara iner
+([0015](docs/decisions/0015-kap-otomatik-kesif.md)). Elimizdeki PDF'ler yeniden indirilmez; yarıda kalan
+çalışma aynı komutla sürer. Standart şablon dışındaki raporlar için `LLM_BASE_URL`, `LLM_MODEL` ve
+`LLM_API_KEY` tanımlanmalı, taranmış raporlar için `tesseract` (Türkçe) kurulu olmalı. KAP'ın kullanım
+koşullarını okuyun: [not](docs/notes/kap-tefas-kullanim-kosullari.md).
 
 Exposure API: `GET /funds/{kod}/exposure?include_graph=true`. Recursive sonuç bağımsız matris
 çözümüyle doğrulanır; cevap look-through öncesi/sonrası HHI'yi içerir. İkinci bir fonla ortak
