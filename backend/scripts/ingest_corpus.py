@@ -38,8 +38,9 @@ from extraction.baseline import (
     parse_report,
 )
 from extraction.ingest import BASELINE_MODEL, ingest_baseline, ingest_llm
-from extraction.llm import extract_with_llm
+from extraction.llm import extract_with_llm, validate_extraction
 from extraction.llm_client import RecordedClient, StaleRecording
+from extraction.ocr import is_ocr
 from extraction.pdf_text import extract_pages
 from extraction.validation import validate_report
 from schemas.holding import ReportKind
@@ -155,14 +156,14 @@ def read_recordings(only: Iterable[str] = (), folder: Path = RECORDED) -> list[d
 
 
 def ingest_recordings(
-    session: Session,
-    store: ObjectStore,
+    session: Session | None,
+    store: ObjectStore | None,
     recordings: Iterable[dict],
     root: Path = ROOT,
     *,
     force: bool = False,
 ) -> list[Outcome]:
-    """Save recorded LLM runs as extraction runs of their documents."""
+    """Save recorded LLM runs as extraction runs. session=None is a dry run: replay and check."""
     outcomes = []
     for rec in recordings:
         code = rec["fund_code"]
@@ -183,6 +184,11 @@ def ingest_recordings(
             extraction = extract_with_llm(rec["pages"], meta, RecordedClient(rec))
         except StaleRecording as exc:
             outcomes.append(Outcome(code, "stale", str(exc)))
+            continue
+        if session is None:
+            check = validate_extraction(extraction, rec["pages"], ocr=is_ocr(rec["text_source"]))
+            status = "ok" if check.ok else "needs_review"
+            outcomes.append(Outcome(code, "checked", f"{len(check.holdings)} rows, {status}"))
             continue
         document, created = _register(session, store, pdf)
         same = [
@@ -216,7 +222,12 @@ def main() -> None:
     args = parser.parse_args()
     rows = read_corpus(ROOT / "data" / "corpus.csv", args.funds)
 
-    if args.llm:
+    if args.dry_run:
+        if args.llm:
+            outcomes = ingest_recordings(None, None, read_recordings(args.funds))
+        else:
+            outcomes = ingest_corpus(None, None, rows)
+    elif args.llm:
         from sqlalchemy.orm import sessionmaker
 
         from storage.db import get_engine
@@ -226,8 +237,6 @@ def main() -> None:
             outcomes = ingest_recordings(
                 session, get_object_store(), read_recordings(args.funds), force=args.force
             )
-    elif args.dry_run:
-        outcomes = ingest_corpus(None, None, rows)
     else:
         from sqlalchemy.orm import sessionmaker
 
