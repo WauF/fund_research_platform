@@ -33,6 +33,11 @@ from schemas.holding import Holding, WeightBasis
 from storage.extractions import save_extraction_run
 from storage.models import ExtractionRun
 
+
+class ImpossibleWeight(ValueError):
+    """A row is more than 100% of the fund: no template question, and the schema can't hold it."""
+
+
 BASELINE_MODEL = "baseline"  # data contract, docs/veri-sozlesmesi.md §3.5
 
 
@@ -99,7 +104,7 @@ def _final_issues(
     """
     for h in holdings:
         if abs(h.weight) > 1:  # the schema can't hold it: saved, the run could never be read again
-            raise UnsupportedTemplate(f"row {h.row_no} is {h.weight:.2%} of the fund's total value")
+            raise ImpossibleWeight(f"row {h.row_no} is {h.weight:.2%} of the fund's total value")
     if any(h.weight_basis is not WeightBasis.TOTAL for h in holdings):
         return [Issue("weight_basis_unknown", "weights not converted to the total basis")]
     return check_total_weights(holdings, before.summary, before.holdings)

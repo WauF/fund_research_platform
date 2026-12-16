@@ -139,6 +139,7 @@ class KapClient:
         self._robots: urllib.robotparser.RobotFileParser | None = None
         self._refused: KapRefused | None = None
         self._directory: dict[str, str] | None = None
+        self._stale = False  # the cached list is old enough to miss a new fund
         self.requests = 0  # reported with the result: the volume we caused
 
     # --- transport -----------------------------------------------------------------------------
@@ -234,6 +235,14 @@ class KapClient:
             self._directory = self._cached_directory() or self._fetch_directory()
         return self._directory
 
+    def _fund_id(self, fund_code: str) -> str | None:
+        """From the list; a miss in a list older than a day is looked up in a fresh one, once."""
+        fund_id = self.directory().get(fund_code)
+        if fund_id is None and self._stale:
+            self._directory = self._fetch_directory()
+            fund_id = self._directory.get(fund_code)
+        return fund_id
+
     def _cache_file(self) -> Path | None:
         return self.cache_dir / "fund_directory.json" if self.cache_dir else None
 
@@ -244,6 +253,7 @@ class KapClient:
         try:
             record = json.loads(path.read_text(encoding="utf-8"))
             age = datetime.now(UTC) - datetime.fromisoformat(record["fetched_at"])
+            self._stale = age > timedelta(days=1)
             return dict(record["funds"]) if age < DIRECTORY_MAX_AGE else None
         except (ValueError, KeyError, TypeError):
             return None  # damaged cache: fetch it again
@@ -253,6 +263,7 @@ class KapClient:
             "utf-8", "replace"
         )
         funds = parse_directory(html)
+        self._stale = False
         if path := self._cache_file():
             path.parent.mkdir(parents=True, exist_ok=True)
             record = {"fetched_at": datetime.now(UTC).isoformat(), "funds": funds}
@@ -267,7 +278,7 @@ class KapClient:
     def reports(self, fund_code: str, days: int = 365) -> list[KapReport]:
         """The fund's portfolio reports of the last `days` days, newest first."""
         # The listing is asked for by id, so a known id doesn't need the 7 MB fund list.
-        fund_id = EXTRA_FUND_IDS.get(fund_code) or self.directory().get(fund_code)
+        fund_id = EXTRA_FUND_IDS.get(fund_code) or self._fund_id(fund_code)
         if fund_id is None:
             raise KapError(f"KAP lists no fund with the code {fund_code}")
         rows = self._json(

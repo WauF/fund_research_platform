@@ -141,6 +141,9 @@ uv run python -m scripts.research_fund IRF                      # en yeni rapor 
 uv run python -m scripts.research_fund IRF --as-of 2026-10-02   # bu tarihe en yakın rapor
 ```
 
+`--as-of` yalnızca hangi raporun araştırılacağını seçer. Maruziyet ekranı fonun veritabanındaki **en yeni**
+raporunu gösterir; daha yeni bir rapor yüklüyse `--as-of` sonucu ekranda görünmez (#67).
+
 Raporu KAP'ta bulur, indirir, çıkarır, doğrular ve alt fonlara iner
 ([0015](docs/decisions/0015-kap-otomatik-kesif.md)). Elimizdeki PDF'ler yeniden indirilmez; yarıda kalan
 çalışma aynı komutla sürer. Standart şablon dışındaki raporlar için `LLM_BASE_URL`, `LLM_MODEL` ve
