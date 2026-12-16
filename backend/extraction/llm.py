@@ -26,6 +26,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from extraction import weights
 from extraction.baseline import ReportMeta
 from extraction.fund_codes import ETF_TICKERS
+from extraction.identity import known_ticker
 from extraction.numbers import NumberFormat, parse_number, parse_percent
 from extraction.validation import Issue, ValidationResult, validate_report
 from schemas.holding import AssetType, Holding, ReportSummary, Status, WeightBasis
@@ -195,10 +196,11 @@ def convert(
                 weight = _derived_weight(value, basis, summary)
                 errors.append(f"row {row_no} ({r.quote[:40]!r}): no weight, derived {weight}")
             asset_type, held_fund_code = r.asset_type, r.held_fund_code or None
-            if r.instrument_code in ETF_TICKERS:
+            ticker = known_ticker([r.quote])
+            if ticker and asset_type in (AssetType.EQUITY, AssetType.FUND, AssetType.ETF):
                 # The ticker says which fund it is, whatever section the report prints it in: SUA
                 # and USY have GMSTR under equities. raw_output keeps what the model answered.
-                asset_type, held_fund_code = AssetType.ETF, ETF_TICKERS[r.instrument_code]
+                asset_type, held_fund_code = AssetType.ETF, ETF_TICKERS[ticker]
             holdings.append(
                 Holding(
                     **scope,

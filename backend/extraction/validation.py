@@ -93,9 +93,17 @@ def value_in_quote(value: Decimal, quote: str) -> bool:
     return abs(value) in {abs(n) for n in _numbers_in(quote)}
 
 
-def sign_in_quote(value: Decimal, quote: str) -> bool:
-    """Is the value printed with this sign? A short position turned long keeps its digits."""
-    return value in _numbers_in(quote)
+def sign_printed(value: Decimal, lines: Sequence[str]) -> bool:
+    """Is the value printed with this sign? A short position turned long keeps its digits.
+
+    Read from the document's own lines, not from the quote: quotes are compared without spaces, so
+    '- 22.260,00' would pass for '-22.260,00'. Where the document itself prints the minus apart, it
+    can't be told from a dash after a name ('IOO - İŞ'), so both signs are accepted.
+    """
+    text = " ".join(lines)
+    joined = re.sub(r"(?<!\S)([-−–(]) (?=\d)", r"\1", text)
+    printed = _numbers_in(text) | _numbers_in(joined)
+    return value in printed or -value not in printed
 
 
 def fund_code_in_quote(code: str, quote: str) -> bool:
@@ -122,8 +130,6 @@ def _check_holding(h: Holding, pages: Sequence[str], known_isins: set[str] | Non
     # Only the quote counts, not name: name is the extractor's own reading.
     if not value_in_quote(h.value, h.quote):
         add("value_not_in_quote", f"value {h.value} is not printed in the quote")
-    elif not sign_in_quote(h.value, h.quote):
-        add("sign_mismatch", f"value {h.value} is printed with the other sign")
     if h.held_fund_code is not None and not fund_code_in_quote(h.held_fund_code, h.quote):
         add("fund_code_not_in_quote", f"{h.held_fund_code} does not appear in the quote")
 
@@ -140,6 +146,15 @@ def _check_holding(h: Holding, pages: Sequence[str], known_isins: set[str] | Non
     if h.asset_type in FUND_LIKE and domestic and h.held_fund_code is None:
         add("fund_code_missing", "fund or ETF row without held_fund_code: look-through stops here")
     return issues
+
+
+def _check_signs(h: Holding, lines: Sequence[str]) -> list[Issue]:
+    if not sign_printed(h.value, lines):
+        return [Issue("sign_mismatch", f"value {h.value} is printed with the other sign", h.row_no)]
+    if h.value * h.weight < 0:
+        message = f"value {h.value} and weight {h.weight} have different signs"
+        return [Issue("sign_mismatch", message, h.row_no)]
+    return []
 
 
 def _check_row_weights(holdings: Sequence[Holding], summary: ReportSummary) -> list[Issue]:
@@ -298,6 +313,11 @@ def validate_report(
         if h.row_no in printed:
             found = check_identity(h, printed[h.row_no], headings=not ocr)
             issues.extend(Issue(code, message, h.row_no) for code, message in found)
+            issues.extend(_check_signs(h, printed[h.row_no].lines))
+        elif h.page <= len(pages) and quote_in_page(h.quote, pages[h.page - 1]):
+            # Every printed line answers for one row. Repeated lots are printed repeatedly.
+            message = "another row already uses this printed line: the row is a duplicate"
+            issues.append(Issue("duplicate_row", message, h.row_no))
         if known_funds is not None and h.held_fund_code not in {None, *known_funds}:
             message = f"KAP lists no fund with the code {h.held_fund_code}"
             issues.append(Issue("fund_code_unknown", message, h.row_no))

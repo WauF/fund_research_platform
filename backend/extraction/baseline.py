@@ -24,6 +24,7 @@ from pydantic import ValidationError
 from extraction import isin as isin_mod
 from extraction import weights
 from extraction.fund_codes import ETF_TICKERS
+from extraction.identity import says_etf
 from extraction.numbers import parse_number
 from extraction.pdf_text import repair_encoding
 from schemas.holding import (
@@ -89,7 +90,6 @@ _COLUMN_HEADER = re.compile(r"VADEYE|DÖVİZ İHRAÇCI|MENKUL KIYMET KALAN|CİNS
 _FUND_PREFIX = re.compile(r"^([A-Z0-9]{2,4})\s*-\s*")
 _FUND_CODE_TOKEN = re.compile(r"^\(?([A-Z0-9]{3})\)?$")  # KAP fund codes have 3 characters
 _ISIN_TOKEN = re.compile(r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
-_ISIN_HEAD = re.compile(r"^(?:TR|US|IE|LU|DE|GB|FR)[A-Z0-9]{6,10}$")
 _DATE_RANGE = re.compile(r"(\d{2})/(\d{2})/(\d{4})\s*-\s*(\d{2})/(\d{2})/(\d{4})")
 _MONTH_HEADER = re.compile(r"^(\w+)-(\d{4})$")
 _SUMMARY_LINE = re.compile(r"^([A-G])-\)\s*(.+?)\s+(-?[\d.]+,\d+)\s+(-?[\d.]+,\d+)\s*%")
@@ -289,16 +289,10 @@ def _find_isin(row: _Row) -> str | None:
     for t in tokens:
         if _ISIN_TOKEN.match(t) and isin_mod.is_valid(t):
             return t
-    # Split over two lines: 'TRMDLYWWWW' at the end of one line, 'W9' at the end of the next.
-    lines = [row.line, *row.extra]
-    for i, line in enumerate(lines[:-1]):
-        head = line.split()[-1] if line.split() else ""
-        tail = lines[i + 1].split()[-1] if lines[i + 1].split() else ""
-        if _ISIN_HEAD.match(head) and (joined := isin_mod.join_parts(head, tail)):
-            return joined
-    # The halves can also sit in the middle of the lines (PBI: 'AK TRMAK3WWWW 24.224,00 ...').
-    # Two different results would be a guess; validation then reports the row.
-    found = isin_mod.find_in_lines(lines)
+    # Split over two lines: 'TRMDLYWWWW' and 'W9' below it, at the end of the lines or in the middle
+    # (PBI: 'AK TRMAK3WWWW 24.224,00 ...'). Two possible results would be a guess: then none is
+    # taken and validation reports the row.
+    found = isin_mod.find_in_lines([row.line, *row.extra])
     return found.pop() if len(found) == 1 else None
 
 
@@ -418,6 +412,8 @@ def parse_report(
     names_by_isin: dict[str, str] = {}
     for row_no, row in enumerate(rows, 1):
         tokens = row.line.split()
+        if row.asset_type is AssetType.EQUITY and says_etf([row.line, *row.extra]):
+            row.asset_type = AssetType.ETF  # ECA prints 'DISK US ETF' under foreign shares
         cur_at, currency = _currency_at(tokens, row.asset_type)
         isin = _find_isin(row)
         name = _row_name(row, tokens, cur_at, currency, isin, names_by_isin)

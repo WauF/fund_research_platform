@@ -9,7 +9,7 @@ from extraction.baseline import parse_report
 from extraction.identity import heading_types, printed_rows
 from extraction.isin import find_in_lines
 from extraction.pdf_text import extract_pages
-from extraction.validation import sign_in_quote, validate_report
+from extraction.validation import sign_printed, validate_report
 from schemas.holding import AssetType, Status
 from scripts.ingest_corpus import RECORDED, ROOT, _meta, read_corpus
 from scripts.llm_manual import replay
@@ -136,5 +136,116 @@ def test_split_isin_needs_the_check_digit_and_two_lines():
 
 def test_sign_is_read_from_the_quote():
     line = "AEFES TL ANADOLU -64.900,00 17,74 02/10/26 18,04 -1.170.796,00 -0,26 -0,21 -0,21"
-    assert sign_in_quote(Decimal("-1170796.00"), line)
-    assert not sign_in_quote(Decimal("1170796.00"), line)
+    assert sign_printed(Decimal("-1170796.00"), [line])
+    assert not sign_printed(Decimal("1170796.00"), [line])
+    apart = line.replace("-1.170.796,00", "- 1.170.796,00")  # can't be told from a dash
+    assert sign_printed(Decimal("-1170796.00"), [apart])
+    assert sign_printed(Decimal("1170796.00"), [apart])
+
+
+# --- Astra's review of the first version (16 Dec): each of these passed as ok ---------------------
+
+
+def validate(rows, result, pages) -> list:
+    return validate_report(rows, result.summary, pages).issues
+
+
+def replaced(rows, row_no: int, **update):
+    return [h.model_copy(update=update) if h.row_no == row_no else h for h in rows]
+
+
+def test_a_row_cannot_borrow_the_isin_of_a_missing_row_below_it():
+    """AP7: without row 3 (weight 0.00), its ISIN used to count as part of row 2."""
+    pages, result = baseline("AP7")
+    rows = {h.row_no: h for h in result.holdings}
+    assert rows[3].weight == 0 and rows[3].isin != rows[2].isin
+    left = [h for h in replaced(result.holdings, 2, isin=rows[3].isin) if h.row_no != 3]
+    assert [i.code for i in validate(left, result, pages) if i.row_no == 2] == ["isin_not_in_row"]
+
+
+@pytest.mark.parametrize(
+    "lines", [["HALKBANK", "2026 VADELİ"], ["TURKCELL", "2028"], ["TRANSFER", "FONU 2026"]]
+)
+def test_two_words_are_not_an_isin(lines):
+    assert find_in_lines(lines) == set()
+
+
+def test_an_ambiguous_split_isin_is_not_chosen():
+    lines = ["AK TRMAK3WWWW 1,00", "24", "W3"]
+    assert find_in_lines(lines) == {"TRMAK3WWWW24", "TRMAK3WWWWW3"}
+    pages, result = baseline("PBI")
+    pages = [p.replace("PORTFÖY W3", "PORTFÖY 24 W3", 1) for p in pages]
+    [row] = read_corpus(ROOT / "data" / "corpus.csv", ["PBI"])
+    again = parse_report(pages, _meta(row))
+    [ak3] = [h for h in again.holdings if h.held_fund_code == "AK3"]
+    assert ak3.isin is None
+    codes = [i.code for i in validate(again.holdings, again, pages) if i.row_no == ak3.row_no]
+    assert codes == ["isin_missing"]
+
+
+def test_a_space_in_the_quote_does_not_hide_a_turned_sign():
+    pages, result = baseline("IRB")
+    row = result.holdings[5]
+    assert row.value == Decimal("-22260.00") and row.weight == 0
+    quote = row.quote.replace("-22.260,00", "- 22.260,00")
+    rows = replaced(result.holdings, row.row_no, value=-row.value, quote=quote)
+    assert [i.code for i in validate(rows, result, pages)] == ["sign_mismatch"]
+
+
+def test_foreign_etfs_printed_under_equities_are_etfs():
+    """ECA prints 'DISK US ETF' under foreign shares; GDX says ETF on the line below."""
+    _, result = baseline("ECA")
+    etfs = {h.instrument_code for h in result.holdings if h.asset_type is AssetType.ETF}
+    assert etfs == {"DISK", "DRAM", "GDX"}
+
+
+def test_the_ticker_is_read_from_the_line_not_from_the_model():
+    record = recording("USY")
+    reply = json.loads(record["reply"]) if isinstance(record["reply"], str) else record["reply"]
+    reply["rows"][0] |= {"instrument_code": None, "name": "GÜMÜŞ"}
+    record["reply"] = json.dumps(reply) if isinstance(record["reply"], str) else reply
+    extraction, _ = replay(record)
+    first = extraction.holdings[0]
+    assert (first.asset_type, first.held_fund_code) == (AssetType.ETF, "FGS")
+
+
+def test_currency_comes_from_the_row_before_the_isin():
+    pages, result = baseline("IRF")
+    row = result.holdings[0]
+    assert row.isin.startswith("TR")
+    rows = replaced(result.holdings, row.row_no, currency="TRX")
+    assert [i.code for i in validate(rows, result, pages)] == ["currency_not_in_row"]
+
+
+def test_a_currency_we_never_saw_is_not_an_alarm():
+    """IDY's CAD cash row as AUD: the code is printed, only our table doesn't know it."""
+    pages, result = baseline("IDY")
+    pages = [p.replace("CAD", "AUD") for p in pages]
+    [row] = read_corpus(ROOT / "data" / "corpus.csv", ["IDY"])
+    again = parse_report(pages, _meta(row))
+    assert "AUD" in {h.currency for h in again.holdings}
+    assert [i for i in validate(again.holdings, again, pages) if i.code in IDENTITY] == []
+
+
+def test_an_etf_heading_allows_only_etfs():
+    pages, result = baseline("IDY")
+    etf = next(h for h in result.holdings if h.asset_type is AssetType.ETF)
+    rows = replaced(result.holdings, etf.row_no, asset_type=AssetType.FUND)
+    assert "type_mismatch" in {i.code for i in validate(rows, result, pages)}
+
+
+@pytest.mark.parametrize("printed", ["TRENETG00028", "TRENETG00O27"])
+def test_a_misprinted_isin_is_reported_not_dropped(printed):
+    pages = [p.replace("TRENETG00027", printed) for p in baseline("IRF")[0]]
+    [row] = read_corpus(ROOT / "data" / "corpus.csv", ["IRF"])
+    result = parse_report(pages, _meta(row))
+    assert result.holdings[0].isin is None
+    [issue] = validate(result.holdings, result, pages)
+    assert (issue.code, issue.row_no) == ("isin_missing", 1) and printed in issue.message
+
+
+def test_a_lower_case_isin_keeps_its_row():
+    pages = [p.replace("TRENETG00027", "trenetg00027") for p in baseline("IRF")[0]]
+    [row] = read_corpus(ROOT / "data" / "corpus.csv", ["IRF"])
+    result = parse_report(pages, _meta(row))
+    assert len(result.holdings) == 23 and result.holdings[0].isin == "TRENETG00027"

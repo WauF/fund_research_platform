@@ -50,6 +50,7 @@ _BOND = frozenset({_T.BOND})
 _REPO = frozenset({_T.REPO})
 _DEPOSIT = frozenset({_T.DEPOSIT})
 _FUNDS = frozenset({_T.FUND, _T.ETF})
+_ETF = frozenset({_T.ETF})
 _DERIVATIVE = frozenset({_T.DERIVATIVE})
 _CASH = frozenset({_T.CASH})
 
@@ -58,28 +59,39 @@ _CASH = frozenset({_T.CASH})
 _HEADINGS: tuple[tuple[str, frozenset[AssetType] | None], ...] = (
     (r".*nakit teminat.*", _CASH),
     (r"doviz|dvz", _CASH),
-    (r"(altin )?vadeli mevduat|(h\. ?)?mevduat|mevdt", _DEPOSIT),
+    (r"(altin )?vadeli mevduat|(yp )?mevduat|mevdt", _DEPOSIT),
     (r"katil(im|ma) hesab[iı]|katilma hesaplari|kathes", _DEPOSIT),
     (r"(t\.? ?|ters )?repo( ?/ ?ters repo)?|tpp|satis vaadiyle alis", _REPO),
     (r"(takasbank )?(borsa )?para piyasasi( satis)?", _REPO),
     (r"hisse senetleri|hisse (turk|yabanci)|yabanci hisse senetleri|pay", _EQUITY),
     (r"devlet tahvili( ve (hazine )?bono(lar|lari)?)?|hazine bonosu|bono|tahvil|eurobond", _BOND),
-    (r"borclanma (senetleri|araclari)|(ozel sektor|ost\.?|kamu) ?(borclanma araclari)", _BOND),
-    (r"ozel sektor( tahvilleri| kira sertifikalari)?|finansman bonolari|vdm", _BOND),
+    (r"((ozel sektor|ost\.?|kamu( sektoru)?) ?)?borclanma araclari|borclanma senetleri", _BOND),
+    (r"ozel sektor( tahvilleri| kira sertifikalari)?|finansman bono(lari|su)|vdm", _BOND),
+    (r"vdmk ?\(.*|dis borclanma araci|yabanci (tahvil|kira ser)|g[oe]s ?\(.*", _BOND),
     (r"(kamu kesimi )?kira sertifika(lari|si)( kiymetler)?|dovize endeksli tahviller", _BOND),
     (r"varliga dayali menkul kiymet(ler)?", _BOND),
-    # A bare "YATIRIM FONU" is not here: it is also how a long fund name wraps (USY, under GMSTR).
+    # A bare "YATIRIM FONU" is not here, see _BARE_FUND.
     (r"katilma (belgeleri|paylari)|yatirim fonu katilma paylari", _FUNDS),
-    (r"y\.fonu (turk|yabanci)|((yerli|yabanci) )?borsa y(atirim |\.)fonu.*", _FUNDS),
+    (r"y\.fonu (turk|yabanci)", _FUNDS),
+    (r"((yerli|yabanci) )?borsa y(atirim |\.)fon(u|lari)( katilma paylari| turk| yabanci)?", _ETF),
     (r"viop islemleri|opsiyon( sozlesmeleri)?|(vob|viop) sozlesmeleri|turev|futures", _DERIVATIVE),
-    (r"option|(call|put) (alim|satim)|swap", _DERIVATIVE),
+    (r"option|(call|put) (alim|satim)|swap|forward|turev araclar", _DERIVATIVE),
+    (r"viop opsiyon|(viop )?(alim|satim) opsiyonu", _DERIVATIVE),
     # Known headings that don't fix a type; they also end the section above them.
-    (r"aciga satis|odunc alma|diger( varliklar)?|varantlar|d\.maden|kiymetli maden", None),
-    (r"altin ve (kiymetli|diger degerli) madenler|gayrimenkul sertifikasi", None),
+    (r"aciga satis|odunc alma|diger( varliklar)?|varantlar|d\.maden", None),
+    (r"yp (varant|hisse)|turev teminat|kiymetli maden", None),
+    (r"altin ve (kiymetli|diger (degerli|kiymetli)) madenler|gayrimenkul sertifikasi", None),
     (r"alis vaadiyle satis|yp ters repo satis", None),
     (r"yabanci (sabit getirili )?menkul kiymetler|gelir ortakligi senedi", None),
+    (r"yabanci sermaye piyasasi araclari", None),
 )
+# Two amounts on one line: the next row (perhaps one the extraction missed) or a total. No real
+# continuation line in the corpus has more than one.
+_AMOUNT = re.compile(r"(?<![\d.,])-?\d{1,3}(?:[.,]\d{3})*[.,]\d{2}(?!\d)")
 _TOTAL = re.compile(r"(GRUP |ARA )?TOPLAM(I)?\b", re.IGNORECASE)
+# Garanti's heading for fund rows, and also how a long name wraps (USY, under GMSTR). It is a
+# heading only right after another heading or a total.
+_BARE_FUND = "yatirim fonu"
 _COLUMNS = re.compile(r" ihracci nominal.*$")  # Ziraat prints the column names on the same line
 
 
@@ -124,21 +136,28 @@ def printed_rows(holdings: Sequence[Holding], pages: Sequence[str]) -> dict[int,
     following = dict(zip(ordered, [*ordered[1:], len(lines)], strict=False))  # both empty: no rows
     headings: dict[int, tuple[str, frozenset[AssetType] | None] | None] = {}
     current = None
+    after_heading = False
     for i, (_, line) in enumerate(lines):
         if i in used:
             headings[i] = current
-        else:
-            known, types = heading_types(line)
-            if known:
-                current = (line.strip(), types)
-            elif _TOTAL.match(line.strip()):
-                current = None  # the section is over; the next heading may be one we don't know
+            after_heading = False
+            continue
+        known, types = heading_types(line)
+        if after_heading and fold(line) == _BARE_FUND:
+            known, types = True, _FUNDS
+        total = _TOTAL.match(line.strip())
+        if known:
+            current = (line.strip(), types)
+        elif total:
+            current = None  # the section is over; the next heading may be one we don't know
+        after_heading = known or bool(total)
     out = {}
     for row_no, i in start.items():
         stop = min(following[i], i + MAX_ROW_LINES)
         own = [lines[i][1]]
         for j in range(i + 1, stop):
-            if heading_types(lines[j][1])[0]:
+            text = lines[j][1]
+            if heading_types(text)[0] or len(_AMOUNT.findall(text)) >= 2:
                 break
             own.append(lines[j][1])
         heading = headings[i]
@@ -155,7 +174,7 @@ def _starts_in(quote: str, squashed: Sequence[str], i: int) -> bool:
     return 0 <= text.find(quote) < len(squashed[i])
 
 
-_SAYS_ETF = re.compile(r"\bborsa ?y(atirim |\.) ?fonu\b|\bbyf\b")
+_SAYS_ETF = re.compile(r"\bborsa ?y(atirim |\.) ?fonu\b|\bbyf\b|\betf\b")
 # Collateral and cash lines often stand after the last section, without a heading of their own.
 _SAYS_CASH = re.compile(r"\b(nakit|teminat\w*)\b")
 # Printed currency columns and what they mean. Only whole words: F_XAUUSD1026 is not USD.
@@ -163,6 +182,22 @@ _CURRENCY_WORDS = {
     "TL": "TRY", "TRY": "TRY", "USD": "USD", "EUR": "EUR", "EURO": "EUR", "AVRO": "EUR",
     "GBP": "GBP", "CHF": "CHF", "CAD": "CAD", "JPY": "JPY",
 }  # fmt: skip
+
+
+def says_etf(lines: Sequence[str]) -> bool:
+    """Do a row's printed lines say it is an exchange-traded fund, in words or by a known ticker?
+
+    The numbers are taken out first: they can stand in the middle of a wrapped name (USY prints
+    'GMSTR ... GÜMÜŞ BORSA 106.000,00 62.301.500,00 5,18%' and 'YATIRIM FONU' below it).
+    """
+    words = [w for line in lines for w in line.split() if not re.search(r"\d[.,]\d", w)]
+    return known_ticker(lines) is not None or bool(_SAYS_ETF.search(fold(" ".join(words))))
+
+
+def known_ticker(lines: Sequence[str]) -> str | None:
+    """A ticker of fund_codes.ETF_TICKERS printed as a word on the row's lines."""
+    words = {w.strip("(),") for line in lines for w in line.split()}
+    return next((t for t in ETF_TICKERS if t in words), None)
 
 
 def _currencies(text: str) -> set[str]:
@@ -183,15 +218,18 @@ def check_identity(
     if h.isin is None:
         if in_row:
             found.append(("isin_missing", f"the row prints {', '.join(sorted(in_row))}"))
+        elif h.asset_type is not AssetType.DERIVATIVE and (
+            broken := isin_mod.broken_in_lines(printed.lines)
+        ):  # options carry codes that only look like ISINs (TROXIST38KV9)
+            message = f"the row prints {', '.join(sorted(broken))}, which fails the check digit"
+            found.append(("isin_missing", message))
     elif isin_mod.is_valid(h.isin) and h.isin not in in_row:
         says = f"; it prints {', '.join(sorted(in_row))}" if in_row else ""
         found.append(("isin_not_in_row", f"{h.isin} is not printed in this row{says}"))
 
-    ticker = h.instrument_code in ETF_TICKERS
-    if h.asset_type is AssetType.EQUITY and (
-        ticker or _SAYS_ETF.search(fold(" ".join([h.name, *printed.lines])))
-    ):
-        found.append(("type_mismatch", "equity, but the row says it is an exchange-traded fund"))
+    if h.asset_type in (AssetType.EQUITY, AssetType.FUND) and says_etf(printed.lines):
+        message = f"{h.asset_type}, but the row says it is an exchange-traded fund"
+        found.append(("type_mismatch", message))
     elif (
         headings
         and printed.types is not None
@@ -203,10 +241,13 @@ def check_identity(
         )
 
     own = _currencies(printed.lines[0])
-    near = own | _currencies(" ".join([*printed.lines, printed.heading or ""]))
     if h.currency != "TRY":
-        foreign_isin = h.isin is not None and h.isin[:2] == h.currency[:2]  # US... for USD
-        if h.currency not in near and not foreign_isin:
+        text = " ".join([*printed.lines, printed.heading or ""])
+        # The code itself counts too, so a currency missing from the table above (AUD) is fine.
+        printed_there = h.currency in _currencies(text) | set(re.findall(r"[A-Z]+", text))
+        # SUA prints 'US1921085049 CDE US EQUITY' and no currency column at all.
+        from_isin = not own and h.currency == "USD" and (h.isin or "").startswith("US")
+        if not printed_there and not from_isin:
             found.append(("currency_not_in_row", f"{h.currency} is not printed in this row"))
     elif own and "TRY" not in own:
         found.append(("currency_mismatch", f"TRY, but the row prints {', '.join(sorted(own))}"))

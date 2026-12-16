@@ -50,14 +50,36 @@ def drop(rows: list[Holding], i: int) -> list[Holding]:
     return rows
 
 
+def twice(rows: list[Holding], i: int) -> list[Holding]:
+    """The same printed line again as another instrument; the copy takes the row number."""
+    original = rows[i].model_copy(update={"row_no": 999})
+    rows.insert(0, original)
+    return rows
+
+
 def other_type(h: Holding) -> AssetType:
     return AssetType.BOND if h.asset_type is AssetType.EQUITY else AssetType.EQUITY
 
 
+# Faults that other checks would also notice (a total that moves): the check meant for them must
+# speak up itself, or the table would hold even with that check switched off.
+EXPECTED_CODE = {
+    "wrong sign": "sign_mismatch",
+    "wrong sign of the weight only": "sign_mismatch",
+    "broken ISIN": "isin_check_digit",
+    "wrong but valid ISIN": "isin_not_in_row",
+    "ISINs of two rows swapped": "isin_not_in_row",
+    "ISIN lost": "isin_missing",
+    "wrong type": "type_mismatch",
+    "wrong currency": "currency_not_in_row",
+    "quote not in the PDF": "quote_not_found",
+    "same line twice": "duplicate_row",
+}
 FAULTS: dict[str, Fault] = {
     "value x10": change(value=lambda h: h.value * 10 or None),
     "value / 10": change(value=lambda h: h.value / 10 or None),
     "wrong sign": change(value=lambda h: -h.value or None, weight=lambda h: -h.weight),
+    "wrong sign of the weight only": change(weight=lambda h: -h.weight or None),
     "wrong weight (+1 point)": change(
         weight=lambda h: h.weight + Decimal("0.01") if h.weight else None
     ),
@@ -70,6 +92,7 @@ FAULTS: dict[str, Fault] = {
     "wrong type": change(asset_type=other_type),
     "wrong currency": change(currency="USD"),
     "quote not in the PDF": change(quote=lambda h: h.quote + " 1"),
+    "same line twice": twice,
 }
 
 
@@ -81,7 +104,7 @@ def irb() -> tuple[list[str], list[Holding], object]:
     return pages, result.holdings, result.summary
 
 
-def caught(fault: Fault, irb, rows: Sequence[int]) -> tuple[int, int]:
+def caught(fault: Fault, irb, rows: Sequence[int], code: str | None = None) -> tuple[int, int]:
     pages, holdings, summary = irb
     hits = tried = 0
     for i in rows:
@@ -90,7 +113,10 @@ def caught(fault: Fault, irb, rows: Sequence[int]) -> tuple[int, int]:
             continue
         tried += 1
         issues = validate_report(changed, summary, pages).issues
-        hits += any(issue.row_no in (None, holdings[i].row_no) for issue in issues)
+        if code:
+            hits += any(x.code == code and x.row_no == holdings[i].row_no for x in issues)
+        else:
+            hits += any(x.row_no in (None, holdings[i].row_no) for x in issues)
     return hits, tried
 
 
@@ -101,7 +127,8 @@ def test_the_report_is_clean_without_a_fault(irb):
 
 @pytest.mark.parametrize("name", FAULTS)
 def test_a_fault_in_any_row_is_flagged(name, irb):
-    hits, tried = caught(FAULTS[name], irb, range(0, len(irb[1]), 6))
+    rows = [5, *range(0, len(irb[1]), 6)]  # row 6 has weight 0, so no total gives it away
+    hits, tried = caught(FAULTS[name], irb, rows, EXPECTED_CODE.get(name))
     assert tried >= 15  # the fault really was put in
     assert hits == tried
 
