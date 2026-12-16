@@ -239,7 +239,8 @@ def test_an_empty_ratio_needs_its_reason(tmp_path):
     [
         ("weight", "0,00", "oran 0"),
         ("weight", "0,26", "FTD oranı"),  # the other ratio on NETGL's line
-        ("isin", "TRAAEFES91A9", "bu sayfada bulunamadı"),  # valid, but another share's
+        ("isin", "TRAAEFES91A9", "TRENETG00027 basılı"),  # valid, but another share's
+        ("isin", None, "TRENETG00027 basılı"),
         ("value", "0,00", "değer 0"),
     ],
 )
@@ -275,3 +276,26 @@ def test_a_line_of_another_instrument_is_doubted():
     assert pages.quote(1, "123,45", ["AAA"]) == ("AAA 123,45", "")
     line, doubt = pages.quote(1, "123,45", ["AAA"])
     assert line == "BBB 123,45" and "geçmiyor" in doubt
+
+
+def test_two_swapped_isins_are_seen(tmp_path):
+    """Both are on the page; neither belongs to the row it stands in."""
+    wb = filled("IRF")
+    table, column = wb["Satırlar"], COLUMN["isin"]
+    first, other = table.cell(2, column), table.cell(5, column)
+    first.value, other.value = other.value, first.value
+    warnings = [w for w in read(wb, tmp_path).warnings if "ISIN" in w]
+    assert [w.split(":")[0] for w in warnings] == ["Satırlar 2", "Satırlar 5"]
+
+
+def test_a_note_about_something_else_does_not_excuse_an_empty_ratio(tmp_path):
+    wb = edited("weight", None, row=3)
+    wb["Satırlar"].cell(3, COLUMN["notes"]).value = "ISIN basılı değil"
+    (error,) = read(wb, tmp_path).errors
+    assert "oran basılı değil" in error
+
+
+@pytest.mark.parametrize(("row", "ftd"), [(13, "0,04"), (22, "0,07")])
+def test_the_ftd_ratio_is_seen_on_small_rows_too(row, ftd, tmp_path):
+    warnings = read(edited("weight", ftd, row), tmp_path).warnings
+    assert [w for w in warnings if w.startswith(f"Satırlar {row}:") and "FTD oranı" in w]
