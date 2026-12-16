@@ -73,7 +73,9 @@ row_no,page,quote,name,asset_type,isin,instrument_code,held_fund_code,currency,v
    para birimi ve ad ile eşleştirir; ad, tahmindeki adın içinde tam kelimeler olarak geçmelidir.
    `instrument_code`'u yalnızca raporda gerçekten bir kod basılıysa yazın (banka adı kod değildir).
 10. **Tür**, satırın raporda altında durduğu grup başlığına göredir (TPC'de hisse grubundaki altın
-    sertifikası `equity`). Açığa satışta ve başlık türü söylemiyorsa kâğıdın kendi türü yazılır.
+    sertifikası `equity`). **İstisna:** adında "Borsa Yatırım Fonu" ya da BYF geçen satır, hisse
+    grubunda da basılsa `etf`'dir (SUA ve USY, GMSTR'yi hisse senetleri altında basıyor; `equity`
+    yazılırsa alt fon bağı kopar). Açığa satışta ve başlık türü söylemiyorsa kâğıdın kendi türü yazılır.
 11. **Fon kodu raporda basılı değilse** KAP'tan bulunur ve nota `kod KAP'tan` yazılır. Prompt basılı
     olmayan kodu boş bıraktırdığı için bu satırların nasıl sayılacağı #57'de kararlaştırılır.
 12. Emin olmadığınız satırı atlamayın: yazın ve `notes` sütununa (isteğe bağlı) not düşün.

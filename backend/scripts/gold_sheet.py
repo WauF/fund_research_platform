@@ -130,7 +130,8 @@ RULES = (
     "Satırda hiç oran basılı değilse oranı boş bırakın ve nota 'oran basılı değil' yazın. "
     "Basılı 0,00 boş değildir, 0,00 yazılır.",
     "Tür: satırın raporda altında durduğu grup başlığına göre (hisse grubundaki altın sertifikası "
-    "equity). Açığa satışta ve başlık türü söylemiyorsa kâğıdın kendi türü.",
+    "equity). İstisna: adında 'Borsa Yatırım Fonu' ya da BYF geçen satır, hisse grubunda da "
+    "basılsa etf'dir (GMSTR). Açığa satışta ve başlık türü söylemiyorsa kâğıdın kendi türü.",
     "ISIN iki satıra bölünmüşse birleştirin. Raporda basılı değilse boş bırakın: başka yerden "
     "bulup yazmayın. Basılı ISIN hatalı görünüyorsa basılı olanı yazın ve not düşün.",
     "ISIN'siz satırda ad yalnızca kurumun ya da aracın adıdır; tutar, oran, tarih içermez "
