@@ -1,5 +1,7 @@
 # CSE 496 Fon Maruziyet Platformu - 1. Hafta Görev Planı
 
+> **Geçmiş belge.** Bu, 25 Ekim – 1 Kasım haftasının planıdır; MinIO yerine SeaweedFS seçildi ([0001](../decisions/0001-object-storage-seaweedfs.md)). 2 Aralık'a kadarki güncel plan: issue #39.
+
 **Tarih:** 25 Ekim – 1 Kasım 2026
 **Ekip:** Mehmet Akif Çavuş, Ahmet Emre Kurt, Yusuf Eren Nalbant
 **Danışman:** Fatih Özhamaratlı
