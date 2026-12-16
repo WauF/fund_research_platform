@@ -8,7 +8,7 @@ hesaplandı (16.12, #79'daki 16 kararla). Held-out raporlardan örnek yok; onlar
 | Ne oldu | Nasıl fark ettik | IRF'deki payı | Durum |
 |---|---|---|---|
 | GMSTR (gümüş BYF'si) SUA ve USY'de hisse sayıldı, FGS hiç açılmadı | Denetimde, elle | %0,147 | Düzeltildi; artık `type_mismatch` olarak işaretleniyor (#82) |
-| 156 vadeli işlem satırının değeri 0 TL okundu (7 rapor). **76'sı elle doğrulanmış gold satırlarıydı**, orada da 0 kalmış | Hata tablosu testini yazarken | %0 (ağırlıkları 0), ama risk hesabında pozisyon büyüklüğü yoktu | Kod düzeltildi; gold satırları yeniden doğrulanıyor (#80) |
+| 156 vadeli işlem satırının değeri 0 TL okundu (7 rapor). **76'sı elle doğrulanmış gold satırlarıydı**, orada da 0 kalmış | Hata tablosu testini yazarken | %0 (ağırlıkları 0), ama risk hesabında pozisyon büyüklüğü yoktu | Düzeltildi; 76 gold satırı PDF'le yeniden doğrulandı (17.12, #80) |
 | PBI'de 7 fonun ISIN'i kayboldu (satırın ortasında bölünmüş) | Yeni ISIN kontrolü ilk çalıştığında | < %0,03 (PBI'nin tamamı) | Düzeltildi (#82) |
 | USY'nin yanlış haftası kullanıldı; IRF, TPC, ECA, IDY elle haftalık yazıldı, KAP'ta aylık | KAP'ın bildirim listesiyle karşılaştırınca | USY %0,284; IRF'de referans tarih | Kod KAP'ın dönemini kullanıyor; elle yazılan tarihler duruyor (#59) |
 
