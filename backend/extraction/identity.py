@@ -89,7 +89,9 @@ _HEADINGS: tuple[tuple[str, frozenset[AssetType] | None], ...] = (
 )
 # Two amounts on one line: the next row (perhaps one the extraction missed) or a total. No real
 # continuation line in the corpus has more than one.
-_AMOUNT = re.compile(r"(?<![\d.,/])-?\d{1,3}(?:[.,]\d{3})*[.,]\d{2,}(?![.,/]?\d)")  # not a date
+_AMOUNT = re.compile(
+    r"(?<![\d.,/])-?(?:\d{1,3}(?:[.,]\d{3})+|\d+)[.,]\d{2,}(?![.,/]?\d)"  # not a date
+)
 _TOTAL = re.compile(r"(GRUP |ARA )?TOPLAM(I)?\b", re.IGNORECASE)
 # Garanti's heading for fund rows, and also how a long name wraps (USY, under GMSTR). It is a
 # heading only right after another heading or a total.
@@ -129,7 +131,8 @@ def unused_rows(table: Sequence[str], printed: Iterable[PrintedRow]) -> list[str
     used = Counter(_squash(line) for row in printed for line in row.lines)
     lost = []
     for line in table:
-        if amounts_in(line) < 2 or is_total(line):
+        # A row has a name; IRB prints a stray '0.00 17750.00' between two of them.
+        if amounts_in(line) < 2 or is_total(line) or not re.search(r"[^\W\d_]{2}", line):
             continue
         if used[_squash(line)]:
             used[_squash(line)] -= 1

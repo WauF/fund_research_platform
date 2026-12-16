@@ -127,8 +127,10 @@ class OpenAICompatibleClient:
         request = urllib.request.Request(
             f"{self.base_url}/chat/completions",
             data=json.dumps(body).encode(),
-            headers={"Content-Type": "application/json", "Authorization": f"Bearer {self.api_key}"},
+            headers={"Content-Type": "application/json"},
         )
+        # Not sent along if the server redirects us elsewhere.
+        request.add_unredirected_header("Authorization", f"Bearer {self.api_key}")
         reply: dict = {}
         began = time.monotonic()
         try:

@@ -339,6 +339,7 @@ def test_words_that_start_like_a_country_are_not_an_isin(lines):
         ("HAZİNE 01.03.2028 30/09/26 TRT010328T12", 0),  # dates
         ("3.503.792,4658 0,047745793", 2),  # EID: four and nine decimals
         ("-64.900,00 17,746365 -1.170.796,00", 3),
+        ("5000,00 5210,68 %0,00", 3),  # no thousands separator
         ("102.00 414.0014.07.2026", 1),  # GTM glues a price to a date
     ],
 )
@@ -422,3 +423,15 @@ def test_one_of_two_equal_lots_missing_is_seen():
     table = ["AEFES 1.000,00 2.000,00"] * 2 + ["GRUP TOPLAMI 2.000,00 4.000,00"]
     assert unused_rows(table, [row]) == ["AEFES 1.000,00 2.000,00"]
     assert unused_rows(table, [row, row]) == []
+
+
+def test_one_bad_quote_excuses_one_line_only():
+    """Two USY options are worth 0: a bad quote of one used to hide that the other was missing."""
+    record = recording("USY")
+    extraction, _ = replay(record)
+    zero = [h for h in extraction.holdings if h.value == 0]
+    assert len(zero) >= 2
+    rows = [h for h in extraction.holdings if h is not zero[1]]
+    rows = replaced(rows, zero[0].row_no, quote="BAŞKA BİR SATIR 0,00 0,00%")
+    codes = [i.code for i in validate(rows, extraction, record["pages"])]
+    assert "quote_not_found" in codes and codes.count("row_not_extracted") == 1

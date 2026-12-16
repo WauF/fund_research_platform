@@ -301,7 +301,14 @@ def _ask_in_parts(parts: list[Part], client: LLMClient) -> list[_Answer]:
                 where = f"pages {first.page}-{last.page}, {len(part.lines)} lines"
                 answers.append(_Answer("", None, f"{exc} ({where})"))
             continue
-        answers.append(_Answer(raw, *_parse(raw)))
+        answer = _Answer(raw, *_parse(raw))
+        if part.whole and answer.report is not None and answer.report.rows:
+            # It was shown the total value table only: 'HAZIR DEĞERLER 49.390,89' is no holding.
+            answer.problem = (
+                f"{len(answer.report.rows)} rows read from the total value table, dropped"
+            )
+            answer.report.rows = []
+        answers.append(answer)
     return answers
 
 

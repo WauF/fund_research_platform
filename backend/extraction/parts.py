@@ -20,10 +20,10 @@ from dataclasses import dataclass
 
 from extraction.identity import amounts_in, fold, heading_types, is_total
 
-_ROWS_TITLE = re.compile(r"fon portfoy deger\w* tablosu")
-_TOTALS_TITLE = re.compile(r"(?<!portfoy )toplam deger\w* tablosu")
+_ROWS_TITLE = re.compile(r"fon\s*portfoy\s*deger\w*?\s*tablosu")
+_TOTALS_TITLE = re.compile(r"toplam\s*deger\w*?\s*tablosu")
 _TOTAL_VALUE = re.compile(r"^(?:[a-z]\W+)?fon toplam degeri\b.*\d[.,]\d\d")
-TOTALS_LINES = 40  # the longest total value table has 29; more means its end wasn't recognised
+TOTALS_LINES = 80  # the longest total value table has 37; more means its end wasn't recognised
 MIN_LINES = 10  # below this a cut-off answer is not a matter of length
 
 
@@ -72,16 +72,16 @@ def _title(folded: Sequence[str], pattern: re.Pattern[str], start: int = 0) -> i
 def tables(pages: Sequence[str]) -> tuple[list[Line], list[Line]]:
     """The lines of the portfolio table and of the total value table.
 
-    Whatever isn't found isn't cut: without the titles (Yapı Kredi prints none) the first list is
-    the whole report and the second is empty.
+    Whatever isn't found isn't cut: without the first title the portfolio starts at the top, and
+    without the second (Yapı Kredi prints neither) the first list goes on to the end.
     """
     lines = [Line(no, text) for no, page in enumerate(pages, 1) for text in page.splitlines()]
     folded = [fold(line.text) for line in lines]
     start, totals = _title(folded, _ROWS_TITLE), _title(folded, _TOTALS_TITLE)
-    if start is None or (totals is not None and totals < start):
-        return lines, []
     if totals is None:
-        return lines[start:], []
+        return lines[start or 0 :], []
+    if start is None or start > totals:
+        start = 0
     end = totals + TOTALS_LINES
     for i in range(totals + 1, min(end, len(lines))):
         if _TOTAL_VALUE.search(folded[i]):

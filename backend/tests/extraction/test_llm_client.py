@@ -19,7 +19,8 @@ def test_request_and_reply(monkeypatch):
 
     def fake_urlopen(request, timeout):
         sent["url"], sent["timeout"] = request.full_url, timeout
-        sent["auth"] = request.get_header("Authorization")
+        sent["auth"] = request.unredirected_hdrs["Authorization"]
+        assert "Authorization" not in request.headers  # or a redirect would take it along
         sent["body"] = json.loads(request.data)
         reply = {"choices": [{"message": {"content": '{"ok": true}'}}]}
         return io.BytesIO(json.dumps(reply).encode())

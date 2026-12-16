@@ -32,7 +32,16 @@ RESULTS = ROOT / "backend" / "evaluations" / "results" / "consistency"
 
 def row_key(h: Holding) -> tuple:
     who = h.isin or " ".join(h.name.casefold().split())
-    return (h.page, who, h.asset_type, h.held_fund_code, h.currency, h.value, h.weight)
+    return (
+        h.page,
+        who,
+        h.asset_type,
+        h.held_fund_code,
+        h.currency,
+        h.value,
+        h.weight,
+        h.weight_basis,
+    )
 
 
 @dataclass

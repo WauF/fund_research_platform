@@ -320,9 +320,11 @@ def validate_report(
     table, totals = tables(pages)
     if totals:  # otherwise the table's end is unknown, and other tables would look like lost rows
         # A row whose quote wasn't found is flagged for that; its real line is not lost as well.
-        unplaced = {abs(h.value) for h in holdings if h.row_no not in printed}
+        unplaced = [abs(h.value) for h in holdings if h.row_no not in printed]
         for line in unused_rows([row.text for row in table], printed.values()):
-            if unplaced & {abs(n) for n in _numbers_in(line)}:
+            values = {abs(n) for n in _numbers_in(line)}
+            if (its := next((v for v in unplaced if v in values), None)) is not None:
+                unplaced.remove(its)  # one such row excuses one line
                 continue
             issues.append(Issue("row_not_extracted", f"printed, but not extracted: {line}"))
 

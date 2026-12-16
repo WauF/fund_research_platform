@@ -275,3 +275,44 @@ def test_each_report_has_its_own_usage():
     model.left = list(model.report["rows"])
     second = extract_with_llm(record["pages"], meta, model).usage
     assert first.requests == second.requests == 2 and first is not second
+
+
+# --- second round ---------------------------------------------------------------------------------
+
+
+def test_rows_read_from_the_total_value_table_are_dropped_and_flagged():
+    record = recording("ZPO")
+    model = ModelThatReads(record)
+    answer = model.complete_json
+
+    def counts_cash_twice(*args):
+        reply = json.loads(answer(*args))
+        if reply["summary"]:
+            reply["rows"] = [model.report["rows"][0] | {"asset_type": "cash"}]
+        return json.dumps(reply)
+
+    model.complete_json = counts_cash_twice
+    got = extract_with_llm(record["pages"], replay(record)[0].meta, model)
+    assert len(got.holdings) == 21
+    assert "1 rows read from the total value table" in got.errors[0]
+
+
+def test_titles_without_their_spaces():
+    pages = recording("USY")["pages"]
+    rows, totals = tables(pages)
+    glued = [p.replace("DEĞERİ TABLOSU", "DEĞERİTABLOSU") for p in pages]
+    assert [len(t) for t in tables(glued)] == [len(rows), len(totals)]
+
+
+def test_the_totals_are_found_without_the_first_title():
+    pages = [p.replace("PORTFÖY DEĞERİ TABLOSU", "PORTFÖYÜ") for p in recording("USY")["pages"]]
+    rows, totals = tables(pages)
+    assert rows[0].page == 1 and totals[-1].text.startswith("FON TOPLAM DEĞERİ")
+
+
+def test_a_long_total_value_table_keeps_its_last_line():
+    pages = recording("ZPO")["pages"]
+    _, totals = tables(pages)
+    title = totals[0].text
+    longer = [p.replace(title, title + "\nbir gider kalemi" * 12, 1) for p in pages]
+    assert tables(longer)[1][-1] == totals[-1]
