@@ -32,6 +32,7 @@ from storage.extractions import save_extraction_run
 from storage.models import Document, DocumentSource, ExtractionRun, Revision
 from storage.objects import ObjectStore
 from tests.conftest import BUCKET
+from tests.extraction.test_parts import ModelThatReads
 
 RAW = ROOT / "data" / "raw"
 pytestmark = pytest.mark.skipif(not RAW.is_dir(), reason="data/raw/ is not in this checkout")
@@ -531,6 +532,31 @@ def test_a_stale_recording_leaves_nothing_behind_for_the_live_llm(session, store
     assert (step.outcome, llm.calls) == (Outcome.OK, 1)
     assert "old text" not in llm.seen and "GARANT" in llm.seen
     assert session.scalars(select(ExtractionRun)).one().model == "fake-qwen"
+
+
+def test_a_fund_that_waited_is_extracted_once_there_is_a_model(session, store, kap, tmp_path):
+    """And the run's cost is logged, whether it worked or not (#56)."""
+    log = tmp_path / "llm.jsonl"
+    kap.add("GPZ", pdf("GPZ"))
+    waiting = research_fund(session, store, kap, "GPZ", llm_log=log).steps[0]
+    assert waiting.outcome is Outcome.NEEDS_LLM and not log.exists()
+
+    down = FakeLLM(TimeoutError("300 s"))
+    failed = research_fund(session, store, kap, "GPZ", llm=down, llm_log=log).steps[0]
+    assert failed.outcome is Outcome.FAILED
+
+    record = next(iter(read_recordings(["GPZ"])))
+    model = ModelThatReads(record)
+    step = research_fund(session, store, kap, "GPZ", llm=model, llm_log=log).steps[0]
+    assert step.outcome is Outcome.OK and step.new
+    run = session.scalars(select(ExtractionRun)).one()
+    assert (run.model, run.prompt_version) == ("fake-qwen", "2026-11-30.1/parts-1")
+
+    first, second = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    assert first["failed"] == "TimeoutError: 300 s"
+    assert (second["fund_code"], second["rows"], second["errors"]) == ("GPZ", 103, [])
+    assert second["requests"] == len(model.seen) and second["seconds"] > 0
+    assert len(kap.downloads) == 1
 
 
 def test_a_matching_recording_spares_the_live_llm(session, store, kap) -> None:

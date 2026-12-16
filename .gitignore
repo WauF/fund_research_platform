@@ -36,3 +36,6 @@ backend/evaluations/results/
 
 # --- KAP fund list cached by research.kap (decision 0015) ---
 data/kap_cache/
+
+# --- Log of live LLM runs: tokens, seconds, failures (scripts.research_fund) ---
+data/llm_runs.jsonl
