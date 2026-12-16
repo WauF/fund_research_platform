@@ -10,6 +10,7 @@
  "produced_by": "Manual run: a Claude session answered the request with the frozen prompt 2026-11-30.1. Every field was typed by hand from the page text; each quote is the row's line copied verbatim; no template-specific code. Not an API call, and not blind to our pipeline (it wrote it).",
  "text_source": "pdfplumber",
  "recorded_at": "2026-11-30T13:44:33+00:00",
+ "answered_prompt_version": "2026-11-30.1",
  "request_sha256": {
   "system": "c4595d9db6db155adbb6bf690824e1e60621820e9e7e43290ab76ff2bdf35075",
   "user": "c88464a7b2ca9e3212021bd60198515fca8795ada53f55f16ad590eba049a1d5",

@@ -10,6 +10,7 @@
  "produced_by": "Manual run, held-out report: a Claude session answered the request with the frozen prompt 2026-11-30.1, transcribing the page text by hand. No gold labels existed or were seen; no template-specific code. Not an API call, and not blind to our pipeline (it wrote it).",
  "text_source": "pdfplumber",
  "recorded_at": "2026-11-30T13:37:56+00:00",
+ "answered_prompt_version": "2026-11-30.1",
  "request_sha256": {
   "system": "c4595d9db6db155adbb6bf690824e1e60621820e9e7e43290ab76ff2bdf35075",
   "user": "a929cb92e6466280b2897e745fae281ede1c38f279d7036cffd470f2a0ccf35e",

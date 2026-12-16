@@ -178,7 +178,7 @@ export function CorrectionForm({
       </div>
       <div>
         <label className="text-xs text-zinc-600" htmlFor="correction-note">
-          Not (zorunlu)
+          Not
         </label>
         <textarea
           id="correction-note"

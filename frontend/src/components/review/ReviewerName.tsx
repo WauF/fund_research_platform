@@ -35,17 +35,20 @@ export function ReviewerNameField({
   error,
   className,
   invalidClassName,
+  hideLabel = false,
 }: {
   id: string;
   error?: string;
   className: string;
   invalidClassName: string;
+  /** The placeholder says it: keep the label for screen readers only. */
+  hideLabel?: boolean;
 }) {
   const [name, setName] = useReviewerName();
   return (
     <div>
-      <label className="text-xs text-zinc-600" htmlFor={id}>
-        Adınız (zorunlu)
+      <label className={hideLabel ? "sr-only" : "text-xs text-zinc-600"} htmlFor={id}>
+        Adınız
       </label>
       <input
         id={id}
@@ -53,7 +56,7 @@ export function ReviewerNameField({
         onChange={(event) => setName(event.target.value)}
         autoComplete="name"
         maxLength={64}
-        placeholder="Örneğin: Ahmet Emre"
+        placeholder="Adınız"
         className={`${className} ${error ? invalidClassName : ""}`}
         aria-invalid={Boolean(error)}
       />

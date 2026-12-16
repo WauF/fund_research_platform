@@ -74,8 +74,19 @@ def make_recording(
     model: str,
     note: str,
     text_source: str = "pdfplumber",
+    *,
+    answered: tuple[str, str] | None = None,
 ) -> dict:
-    """The recorded run: the reply with everything needed to replay and audit it."""
+    """The recorded run: the reply with everything needed to replay and audit it.
+
+    prompt_version and request_sha256 are the request the recording replays against (the current
+    prompt). recorded_at and answered_prompt_version say when the reply was given and to which
+    prompt: for a re-recording (answered = (recorded_at, prompt_version) of the original) they
+    keep the original, and rerecorded_at says when it was rebuilt. So "the prompt is frozen" and
+    "held-out answered before any label" can be checked from the files alone.
+    """
+    now = datetime.now(UTC).isoformat(timespec="seconds")
+    recorded_at, answered_prompt = answered or (now, PROMPT_VERSION)
     return {
         "fund_code": row["fund_code"],
         "period_start": row["period_start"],
@@ -87,7 +98,9 @@ def make_recording(
         "prompt_version": PROMPT_VERSION,
         "produced_by": note,
         "text_source": text_source,
-        "recorded_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "recorded_at": recorded_at,
+        "answered_prompt_version": answered_prompt,
+        **({"rerecorded_at": now} if answered else {}),
         "request_sha256": request_hashes(
             SYSTEM_PROMPT, render_pages(pages), LLMReport.model_json_schema()
         ),
@@ -113,30 +126,54 @@ def record(fund_code: str, reply_path: Path, model: str, note: str) -> Path:
     return record_reply(fund_code, reply_path.read_text(encoding="utf-8"), model, note)
 
 
-def record_reply(fund_code: str, reply: str, model: str, note: str) -> Path:
+def record_reply(
+    fund_code: str,
+    reply: str,
+    model: str,
+    note: str,
+    *,
+    answered: tuple[str, str] | None = None,
+    expected: Path | None = None,
+) -> Path:
+    """Write the recording; with expected, refuse (before writing) if it would go elsewhere."""
     row = corpus_row(fund_code)
     pdf = ROOT / row["local_path"]
     if hashlib.sha256(pdf.read_bytes()).hexdigest() != row["sha256"]:
         raise SystemExit(f"{pdf} does not match its sha256 in corpus.csv")
-    pages, text_source = document_text(pdf)
     model = model if model.startswith("manual/") else f"manual/{model}"
-    recording = make_recording(row, pages, reply, model, note, text_source)
     out = RECORDED / f"{fund_code}_{row['period_start'][:7]}__{model.replace('/', '_')}.json"
+    if expected is not None and out != expected:
+        raise SystemExit(f"{expected.name} would be written as {out.name}")
+    pages, text_source = document_text(pdf)
+    recording = make_recording(row, pages, reply, model, note, text_source, answered=answered)
     out.write_text(json.dumps(recording, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     return out
 
 
 def rerecord(funds: list[str]) -> list[Path]:
-    """Rebuild recordings for the current prompt: same reply, model and provenance."""
+    """Rebuild recordings for the current prompt: same reply, model and provenance.
+
+    The reply keeps the date and prompt version it was answered with; rerecorded_at is new.
+    """
     out = []
     for path in sorted(RECORDED.glob("*.json")):
         old = json.loads(path.read_text(encoding="utf-8"))
         if funds and old["fund_code"] not in funds:
             continue
-        new = record_reply(old["fund_code"], old["reply"], old["model"], old["produced_by"])
-        if new != path:
-            raise SystemExit(f"{path.name} would be written as {new.name}")
-        out.append(new)
+        answered = (
+            old["recorded_at"],
+            old.get("answered_prompt_version", old["prompt_version"]),
+        )
+        out.append(
+            record_reply(
+                old["fund_code"],
+                old["reply"],
+                old["model"],
+                old["produced_by"],
+                answered=answered,
+                expected=path,
+            )
+        )
     return out
 
 

@@ -124,13 +124,20 @@ def _num(text: str, fmt: NumberFormat) -> Decimal:
     return value
 
 
+def _short(value: object, limit: int = 40) -> str:
+    """A value as the review screen shows it: a whole row dict would fill the line."""
+    text = str(value)
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
 def _reason(exc: Exception) -> str:
     """One readable line for the review screen, not Pydantic's multi-line dump with a docs URL."""
     if isinstance(exc, ValidationError):
-        return "; ".join(
-            f"{'.'.join(map(str, e['loc'])) or 'row'}: {e['msg'].lower()} (read {e['input']})"
-            for e in exc.errors(include_url=False)
-        )
+        parts = []
+        for e in exc.errors(include_url=False):
+            where = ".".join(map(str, e["loc"])) or "row"
+            parts.append(f"{where}: {e['msg'].lower()} (read {_short(e['input'])})")
+        return "; ".join(parts)
     return str(exc)
 
 

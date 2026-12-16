@@ -14,4 +14,5 @@ here instead.
     OpenAI-compatible endpoint works, see `extraction/llm_client.py`).
   - **GitHub:** Actions → *Evaluation* → *Run workflow*. Secrets come from the `evaluation`
     environment.
-- Mind the agreed LLM cost limit (`docs/decisions/`) before running the whole suite.
+- There's no agreed LLM cost limit yet (LLM access is still open); check with the team before
+  running the whole suite.

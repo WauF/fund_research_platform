@@ -9,7 +9,9 @@
  "prompt_version": "2026-11-30.1",
  "produced_by": "Manual run: a Claude session answered the request; not blind to our pipeline (it wrote it), not an API call. Rows read from the page text only.",
  "text_source": "pdfplumber",
- "recorded_at": "2026-11-30T13:30:13+00:00",
+ "recorded_at": "2026-11-29T18:05:48+00:00",
+ "answered_prompt_version": "2026-10-31.1",
+ "rerecorded_at": "2026-11-30T13:30:13+00:00",
  "request_sha256": {
   "system": "c4595d9db6db155adbb6bf690824e1e60621820e9e7e43290ab76ff2bdf35075",
   "user": "82c287905504cecb6b8168b3065c4036e0ef25eee8497cdce100d96f1d461bf6",
