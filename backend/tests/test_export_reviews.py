@@ -1,0 +1,77 @@
+"""Review decisions leave the database keyed by PDF, model and row, not by this database's ids."""
+
+import json
+from datetime import date
+from decimal import Decimal
+from uuid import uuid4
+
+from schemas.holding import AssetType, Holding, ReportKind, WeightBasis
+from scripts.export_reviews import ROOT, export, fund_codes
+from storage import corrections, documents, extractions
+from storage.models import CorrectionField
+
+ISIN = "TRT131032T13"
+
+
+def _report(session, code: str, sha256: str) -> None:
+    document, _ = documents.add_document(
+        session, sha256=sha256, original_filename=f"{code}.pdf", size_bytes=1, storage_key=sha256
+    )
+    run_id = uuid4()
+    holding = Holding(
+        fund_code=code, period_start=date(2026, 9, 1), period_end=date(2026, 9, 30),
+        report_kind=ReportKind.MONTHLY, page=1, quote="satır", extraction_run_id=run_id, row_no=7,
+        name="DEVLET TAHVİLİ", asset_type=AssetType.BOND, isin="TRT131032113",
+        value=Decimal("12.50"), weight=Decimal("1"), weight_basis=WeightBasis.TOTAL,
+    )  # fmt: skip
+    run = extractions.save_extraction_run(
+        session, document_id=document.id, run_id=run_id, model="baseline", holdings=[holding],
+        summary=None,
+        issues=[{"code": "x", "message": "m", "row_no": None}],
+    )  # fmt: skip
+    corrections.add_correction(
+        session, run, 7, CorrectionField.ISIN, ISIN, note="görüntüden", created_by="Akif"
+    )
+    corrections.add_resolution(session, run, None, note="tamam", created_by="Akif")
+
+
+def _corpus(root, rows: dict[str, str]):
+    (root / "data/gold").mkdir(parents=True)
+    lines = ["fund_code,sha256", *(f"{code},{sha}" for sha, code in rows.items())]
+    (root / "data/corpus.csv").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return root
+
+
+def test_decisions_are_keyed_by_what_every_database_shares(session_factory, tmp_path):
+    root = _corpus(tmp_path, {"a" * 64: "NJR"})
+    with session_factory() as session:
+        _report(session, "NJR", "a" * 64)
+        (fix, whole), held = export(session, root)
+    assert held == []
+    key = ("fund_code", "pdf_sha256", "model", "prompt_version", "row_no")
+    assert [fix[k] for k in key] == ["NJR", "a" * 64, "baseline", None, 7]
+    assert fix["row"] == {"name": "DEVLET TAHVİLİ", "value": "12.5"}  # same on SQLite and Postgres
+    assert (fix["field"], fix["old_value"], fix["new_value"]) == ("isin", "TRT131032113", ISIN)
+    assert (whole["row_no"], whole["row"], whole["field"]) == (None, None, None)
+    assert not {"id", "extraction_run_id", "document_id"} & set(fix)
+    json.dumps([fix, whole])
+
+
+def test_a_held_out_report_is_held_back_until_it_is_labelled(session_factory, tmp_path):
+    root = _corpus(tmp_path, {"b" * 64: "GPB"})
+    with session_factory() as session:
+        _report(session, "GPB", "b" * 64)
+        assert export(session, root) == ([], ["GPB", "GPB"])
+        (root / "data/gold/GPB_2026-09.csv").touch()
+        decisions, held = export(session, root)
+    assert (len(decisions), held) == (2, [])
+
+
+def test_the_committed_file_matches_the_corpus():
+    decisions = json.loads((ROOT / "data/review_decisions.json").read_text(encoding="utf-8"))
+    funds = fund_codes(ROOT)
+    assert len(decisions) >= 16
+    for d in decisions:
+        assert funds[d["pdf_sha256"]] == d["fund_code"]
+        assert d["note"] and d["created_by"]
+        assert (d["row"] is None) == (d["row_no"] is None)

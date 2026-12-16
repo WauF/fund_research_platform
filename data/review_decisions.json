@@ -1,0 +1,256 @@
+[
+ {
+  "fund_code": "BGP",
+  "pdf_sha256": "1c20662a0de25d8f1b73d550ad5abd418c284248e1e1c8e33dfb19881fa05ef2",
+  "model": "baseline",
+  "prompt_version": null,
+  "row_no": 263,
+  "row": {
+   "name": "TC ZIRAAT BANKASI",
+   "value": "2825628856.93"
+  },
+  "field": null,
+  "old_value": null,
+  "new_value": null,
+  "note": "KAP basım hatası: FTD sütunu 5,72 = 2.825.628.856,93 / FTD 49.427.688.305,12. Satırın FPD'si 6,05 basılmış ama değer/FPD 5,71. Saklanan FTD değerle tutarlı; değer PDF sayfa 4 ile aynı.",
+  "created_by": "Akif",
+  "created_at": "2026-11-30T23:32:20.413042+00:00"
+ },
+ {
+  "fund_code": "TPC",
+  "pdf_sha256": "67dba82c6c404faecd100d3fa715ea4b18d9ec147fd08a3698ed03b37769ab6b",
+  "model": "baseline",
+  "prompt_version": null,
+  "row_no": 6,
+  "row": {
+   "name": "Yurtdışı Futures USD Nakit Teminatı",
+   "value": "40905654.47"
+  },
+  "field": null,
+  "old_value": null,
+  "new_value": null,
+  "note": "KAP basım hatası: PDF'te ağırlık 0,02 basılmış, bu USD nominalin (835.998,44) FPD'ye oranı. Satırın TL değeri 40.905.654,47 (sayfa 2) doğru; saklanan FTD 0,78 = değer / FTD 5.248.576.619,79.",
+  "created_by": "AkifAkif",
+  "created_at": "2026-11-30T23:32:54.402400+00:00"
+ },
+ {
+  "fund_code": "ZBJ",
+  "pdf_sha256": "1e9ad5c9c3193c0837a1b90f605061ed254c836cb382db9d87305c1ed1b90f75",
+  "model": "manual/claude-opus-5-5",
+  "prompt_version": "2026-11-30.1",
+  "row_no": null,
+  "row": null,
+  "field": null,
+  "old_value": null,
+  "new_value": null,
+  "note": "Rapor tablosu sayfa görüntüsüyle satır satır karşılaştırıldı: 86 satırın hepsi okunmuş, atlanan satır yok. Raporun kendi FPD oranları da %97,82 ediyor; eksik %2,18 raporda hiçbir satırda listelenmemiş (veri-bulgulari §5). Tahmin edilmedi.",
+  "created_by": "Akif",
+  "created_at": "2026-11-30T23:33:33.904173+00:00"
+ },
+ {
+  "fund_code": "EIB",
+  "pdf_sha256": "9cadc9a5fbea9e17eb876b7b5e85055d96eddc8b3b8b0a896bbff9bf8bc78058",
+  "model": "manual/claude-opus-5-5",
+  "prompt_version": "2026-11-30.1",
+  "row_no": 39,
+  "row": {
+   "name": "Ters Repo - Hazine / Turkish Treasury",
+   "value": "130131282.1918"
+  },
+  "field": null,
+  "old_value": null,
+  "new_value": null,
+  "note": "Astra şablonu bu satırın oranını yüzde sütununda kesir olarak basıyor: 0,436524672 = %43,65 (FPD). Değer 130.131.282,19 PDF ile aynı; saklanan FTD ağırlığı değerden hesaplandı (%43,73), doğru.",
+  "created_by": "Akif",
+  "created_at": "2026-11-30T23:34:50.938942+00:00"
+ },
+ {
+  "fund_code": "EIB",
+  "pdf_sha256": "9cadc9a5fbea9e17eb876b7b5e85055d96eddc8b3b8b0a896bbff9bf8bc78058",
+  "model": "manual/claude-opus-5-5",
+  "prompt_version": "2026-11-30.1",
+  "row_no": 40,
+  "row": {
+   "name": "TPP",
+   "value": "52056345.2055"
+  },
+  "field": null,
+  "old_value": null,
+  "new_value": null,
+  "note": "Astra şablonu bu satırın oranını yüzde sütununda kesir olarak basıyor: 0,174622724 = %17,46 (FPD). Değer 52.056.345,21 PDF ile aynı; saklanan FTD ağırlığı değerden hesaplandı (%17,49), doğru.",
+  "created_by": "Akif",
+  "created_at": "2026-11-30T23:35:07.526339+00:00"
+ },
+ {
+  "fund_code": "EIB",
+  "pdf_sha256": "9cadc9a5fbea9e17eb876b7b5e85055d96eddc8b3b8b0a896bbff9bf8bc78058",
+  "model": "manual/claude-opus-5-5",
+  "prompt_version": "2026-11-30.1",
+  "row_no": 41,
+  "row": {
+   "name": "TPP",
+   "value": "700767.1233"
+  },
+  "field": null,
+  "old_value": null,
+  "new_value": null,
+  "note": "Astra şablonu bu satırın oranını yüzde sütununda kesir olarak basıyor: 0,002350719 = %0,24 (FPD). Değer 700.767,12 PDF ile aynı; saklanan FTD ağırlığı değerden hesaplandı (%0,24), doğru.",
+  "created_by": "Akif",
+  "created_at": "2026-11-30T23:35:20.953394+00:00"
+ },
+ {
+  "fund_code": "EIB",
+  "pdf_sha256": "9cadc9a5fbea9e17eb876b7b5e85055d96eddc8b3b8b0a896bbff9bf8bc78058",
+  "model": "manual/claude-opus-5-5",
+  "prompt_version": "2026-11-30.1",
+  "row_no": null,
+  "row": null,
+  "field": null,
+  "old_value": null,
+  "new_value": null,
+  "note": "FPD ağırlık toplamı 0,39 çünkü 39-41. satırların oranları kesir olarak basılmış (satır kararlarına bakın). Değerlerin toplamı FPD ile tutarlı; FTD ağırlıkları değerden hesaplandığı için look-through doğru.",
+  "created_by": "Akif",
+  "created_at": "2026-11-30T23:35:34.001072+00:00"
+ },
+ {
+  "fund_code": "EID",
+  "pdf_sha256": "d5afe629634081aa08dca8f6483a9e807347f60bf1599815d70215338c871d89",
+  "model": "manual/claude-opus-5-5",
+  "prompt_version": "2026-11-30.1",
+  "row_no": 21,
+  "row": {
+   "name": "ZİRAAT PORTFÖY YÖNETİMİ A.Ş.BIST LİKİT BANKA ENDEKSİ HİSSE SENEDİ YOĞUN BORSA YATIRIM FONU",
+   "value": "1831000"
+  },
+  "field": null,
+  "old_value": null,
+  "new_value": null,
+  "note": "ZPLIB bir borsa yatırım fonu (Ziraat BIST Likit Banka BYF). Rapor KAP fon kodunu basmıyor ve derlemde raporu yok; look-through bu satırda durur, %2,51 açılmamış olarak kalır. Değer 1.831.000,00 PDF ile aynı.",
+  "created_by": "Akif",
+  "created_at": "2026-11-30T23:36:01.046819+00:00"
+ },
+ {
+  "fund_code": "EID",
+  "pdf_sha256": "d5afe629634081aa08dca8f6483a9e807347f60bf1599815d70215338c871d89",
+  "model": "manual/claude-opus-5-5",
+  "prompt_version": "2026-11-30.1",
+  "row_no": 23,
+  "row": {
+   "name": "Takasbank Para Piyasası",
+   "value": "3503792.4658"
+  },
+  "field": null,
+  "old_value": null,
+  "new_value": null,
+  "note": "Astra şablonu TPP oranını yüzde sütununda kesir olarak basıyor: 0,047745793 = %4,77 (FPD). Değer 3.503.792,47 PDF ile aynı; saklanan FTD ağırlığı değerden hesaplandı (%4,80), doğru.",
+  "created_by": "Akif",
+  "created_at": "2026-11-30T23:36:11.809181+00:00"
+ },
+ {
+  "fund_code": "EID",
+  "pdf_sha256": "d5afe629634081aa08dca8f6483a9e807347f60bf1599815d70215338c871d89",
+  "model": "manual/claude-opus-5-5",
+  "prompt_version": "2026-11-30.1",
+  "row_no": null,
+  "row": null,
+  "field": null,
+  "old_value": null,
+  "new_value": null,
+  "note": "FPD ağırlık toplamı 0,95 çünkü 23. satırın oranı kesir olarak basılmış (satır kararına bakın). Değerlerin toplamı FPD ile tutarlı; FTD ağırlıkları değerden hesaplandı.",
+  "created_by": "Akif",
+  "created_at": "2026-11-30T23:36:23.522377+00:00"
+ },
+ {
+  "fund_code": "GTM",
+  "pdf_sha256": "f3ebdf0264fde4d4a23a359163762c0164e63c360ab215dfb468da4b32cf1002",
+  "model": "manual/claude-opus-5-5",
+  "prompt_version": "2026-11-30.1",
+  "row_no": null,
+  "row": null,
+  "field": null,
+  "old_value": null,
+  "new_value": null,
+  "note": "MPARK'ın bir lotu (302. satır) raporda ağırlıksız basılmış; taban bilinmediği için ağırlık türetilmedi, satır tahmin edilmeden dışarıda kaldı. Aynı hissenin diğer iki lotu (301, 303) %0,01 ve %0,03; GTM yalnızca karşılaştırma kökü (IRF altında değil).",
+  "created_by": "Akif",
+  "created_at": "2026-11-30T23:36:56.664178+00:00"
+ },
+ {
+  "fund_code": "NJR",
+  "pdf_sha256": "bea5837fd9067c5b31bbcfdb285c0d91df406b6a0bbeb76789286d80ccebe8e2",
+  "model": "manual/claude-opus-5-5",
+  "prompt_version": "2026-11-30.1",
+  "row_no": 39,
+  "row": {
+   "name": "TAAHHÜT",
+   "value": "10010136.99"
+  },
+  "field": "isin",
+  "old_value": "TRD190728116",
+  "new_value": "TRD190728T16",
+  "note": "OCR hatası (veri-bulgulari §5 madde 22): sayfa 3 görüntüsünde TRD190728T16 yazıyor, OCR T harfini 1 okumuş. TRD190728T16 ISIN kontrol hanesinden geçiyor.",
+  "created_by": "Akif",
+  "created_at": "2026-11-30T23:38:06.851542+00:00"
+ },
+ {
+  "fund_code": "NJR",
+  "pdf_sha256": "bea5837fd9067c5b31bbcfdb285c0d91df406b6a0bbeb76789286d80ccebe8e2",
+  "model": "manual/claude-opus-5-5",
+  "prompt_version": "2026-11-30.1",
+  "row_no": 37,
+  "row": {
+   "name": "T.REPO HAZİNE",
+   "value": "60060723.29"
+  },
+  "field": "isin",
+  "old_value": "TRT131032113",
+  "new_value": "TRT131032T13",
+  "note": "OCR hatası (veri-bulgulari §5 madde 22): sayfa 2 görüntüsünde TRT131032T13 yazıyor, OCR T harfini 1 okumuş. TRT131032113 kontrol hanesinden tesadüfen geçtiği için doğrulama yakalamadı; görüntüyle kontrol edildi.",
+  "created_by": "Akif",
+  "created_at": "2026-11-30T23:39:11.334537+00:00"
+ },
+ {
+  "fund_code": "NJR",
+  "pdf_sha256": "bea5837fd9067c5b31bbcfdb285c0d91df406b6a0bbeb76789286d80ccebe8e2",
+  "model": "manual/claude-opus-5-5",
+  "prompt_version": "2026-11-30.1",
+  "row_no": 35,
+  "row": {
+   "name": "NPTLRF NUROL PORTFÖY YÖNETİNİ A.Ş.",
+   "value": "5335330"
+  },
+  "field": null,
+  "old_value": null,
+  "new_value": null,
+  "note": "NPTLRF bir borsa yatırım fonu (Nurol Portföy). Rapor KAP fon kodunu basmıyor ve derlemde raporu yok; look-through bu satırda durur, %0,42 açılmamış olarak kalır. Değer 5.335.330,00 PDF ile aynı.",
+  "created_by": "Akif",
+  "created_at": "2026-11-30T23:39:58.917511+00:00"
+ },
+ {
+  "fund_code": "NJR",
+  "pdf_sha256": "bea5837fd9067c5b31bbcfdb285c0d91df406b6a0bbeb76789286d80ccebe8e2",
+  "model": "manual/claude-opus-5-5",
+  "prompt_version": "2026-11-30.1",
+  "row_no": null,
+  "row": null,
+  "field": null,
+  "old_value": null,
+  "new_value": null,
+  "note": "22. satır (FB AYTEMİZ YATIRIM BANKASI, TRFAYTZ2...) dönüştürülemedi: OCR ağırlığı 1,17 yerine 117 okudu. Toplam farkı (%1,171, 14.692.973,84 TL) tam bu satır; başka eksik yok. Satır tahmin edilmedi, NJR'nin bu %1,17'si açıklanmamış kalır (IRF'de ~%0,013).",
+  "created_by": "Akif",
+  "created_at": "2026-11-30T23:40:17.137502+00:00"
+ },
+ {
+  "fund_code": "NLK",
+  "pdf_sha256": "cad4193c38d85b2faf3eb01cb6c861617b09764d9fcf472f617b454848bdb4ae",
+  "model": "manual/claude-opus-5-5",
+  "prompt_version": "2026-11-30.1",
+  "row_no": null,
+  "row": null,
+  "field": null,
+  "old_value": null,
+  "new_value": null,
+  "note": "Rapor 44. satırdaki Döviz EUR'u (1.000.303.199,77 TL) tabloda listeliyor ama fon toplamında HAZIR DEĞERLER'de (1.000.331.808,25) sayıyor. Bu satır hariç satır toplamı FPD'den yalnızca %0,06 farklı; fazlalık tam bu çift sayım. Satır değiştirilmedi: EUR nakit NLK'nin gerçek maruziyeti (FTD'nin %16,79'u).",
+  "created_by": "Akif",
+  "created_at": "2026-11-30T23:40:45.180040+00:00"
+ }
+]

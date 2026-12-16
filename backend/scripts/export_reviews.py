@@ -1,0 +1,91 @@
+"""Export the reviewers' decisions to data/review_decisions.json, so a clean install can have them.
+
+    set -a; . ../.env; set +a
+    uv run python -m scripts.export_reviews
+
+Run ids and document ids differ in every database, so a decision is keyed by what is the same
+everywhere: the PDF's sha256, the run's model and prompt version, and the row number. `row` repeats
+the row's name and value: an import must find the same row there, or refuse the decision.
+
+Decisions on a held-out report are left out until its labels exist (data/gold/<CODE>_2026-09.csv):
+the person who labels it must not see our results. Run this again afterwards to add them.
+Reads only; nothing in the database changes.
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session, sessionmaker
+
+from storage.corrections import as_text
+from storage.models import Correction, Document, ExtractionRun
+
+ROOT = Path(__file__).resolve().parents[2]
+HELD_OUT = ("GPB", "PGD", "PPI", "DSP")  # docs/notes/gold-set-rehberi.md
+
+
+def fund_codes(root: Path) -> dict[str, str]:
+    """PDF sha256 -> fund code, from the corpus list."""
+    with open(root / "data" / "corpus.csv", encoding="utf-8") as f:
+        return {r["sha256"]: r["fund_code"] for r in csv.DictReader(f)}
+
+
+def export(session: Session, root: Path = ROOT) -> tuple[list[dict[str, Any]], list[str]]:
+    """The decisions in the order they were made, and the fund codes of those held back."""
+    funds = fund_codes(root)
+    unlabelled = {
+        c for c in HELD_OUT if not (root / "data" / "gold" / f"{c}_2026-09.csv").is_file()
+    }
+    decisions, held = [], []
+    query = (
+        select(Correction, ExtractionRun, Document)
+        .join(ExtractionRun, Correction.extraction_run_id == ExtractionRun.id)
+        .join(Document, ExtractionRun.document_id == Document.id)
+        .order_by(Correction.id)
+    )
+    for correction, run, document in session.execute(query):
+        fund = funds.get(document.sha256) or (run.holdings[0].fund_code if run.holdings else None)
+        if fund in unlabelled:
+            held.append(fund)
+            continue
+        row = next((h for h in run.holdings if h.row_no == correction.row_no), None)
+        decisions.append(
+            {
+                "fund_code": fund,
+                "pdf_sha256": document.sha256,
+                "model": run.model,
+                "prompt_version": run.prompt_version,
+                "row_no": correction.row_no,
+                "row": {"name": row.name, "value": as_text(row.value)} if row else None,
+                "field": correction.field.value if correction.field else None,
+                "old_value": correction.old_value,
+                "new_value": correction.new_value,
+                "note": correction.note,
+                "created_by": correction.created_by,
+                "created_at": correction.created_at.isoformat(),
+            }
+        )
+    return decisions, held
+
+
+def main() -> int:
+    from storage.db import get_engine
+
+    with sessionmaker(get_engine())() as session:
+        decisions, held = export(session)
+    out = ROOT / "data" / "review_decisions.json"
+    out.write_text(json.dumps(decisions, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    print(f"{len(decisions)} decisions written to {out.relative_to(ROOT)}")
+    if held:
+        print(f"{len(held)} held back until the labels exist: {', '.join(sorted(set(held)))}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
