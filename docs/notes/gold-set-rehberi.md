@@ -52,6 +52,8 @@ row_no,page,quote,name,asset_type,isin,instrument_code,held_fund_code,currency,v
 (`page,quote,portfolio_value,cash_equivalents,receivables,other_assets,liabilities,total_value`).
 
 ## Kurallar
+Puanlama kuralları: [olcum-kurallari.md](olcum-kurallari.md).
+
 1. **Sayılar kesir ve nokta ondalıklı:** `40.073.740,62` → `40073740.62`, `%12,02` → `0.1202`.
 2. **Her basılı satır bir satırdır.** Garanti'de aynı hissenin her lotu ayrı satır; toplamayın.
    GRUP TOPLAMI satırlarını yazmayın.

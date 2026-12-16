@@ -13,10 +13,18 @@ How rows are matched and scored:
   Each gold row is matched at most once, so repeated lots (Garanti) are counted one by one; among
   equal candidates the one with the right asset type and fund code is taken first.
   A wrong value or ISIN therefore counts twice: a row the extractor invented and a row it missed.
-- A matched row is correct if asset type and fund code also agree. Precision = correct / predicted,
-  recall = correct / gold, F1 their harmonic mean.
-- Weight error is reported separately, in percentage points, over matched rows on the same basis
-  (target: at most 0.10 points).
+- A matched row is correct if asset type and fund code also agree, and its quote is on the page it
+  names (bad_quotes): a row nobody can find in the report is not evidence. Precision = correct /
+  predicted, recall = correct / gold, F1 their harmonic mean.
+- A fund code the report doesn't print is in the label because the labeller looked it up on KAP.
+  Extractors are told to leave it empty, so empty is accepted there and counted (unlinked_funds);
+  a wrong code is still wrong.
+- Weight error is reported separately, in percentage points, over matched rows (target: at most
+  0.10 points). Both sides are the ratio as printed. A report with one ratio column is labelled
+  "unknown", because the labeller doesn't work out its base; the extractor may (weights.infer_basis)
+  and that doesn't change the number, so those are compared too. FPD against FTD is not: that is a
+  basis mismatch, counted on its own.
+The rules for the final numbers: docs/notes/olcum-kurallari.md.
 A gold file that still has draft rows (notes starting with TASLAK) is reported as unverified: its
 numbers are not an accuracy measurement.
 """
@@ -26,12 +34,13 @@ from __future__ import annotations
 import csv
 import re
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Sequence, Set
 from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 
-from schemas.holding import Holding
+from extraction.validation import fund_code_in_quote
+from schemas.holding import Holding, WeightBasis
 
 DRAFT_MARK = "TASLAK"
 
@@ -49,6 +58,7 @@ class GoldRow:
     asset_type: str
     held_fund_code: str | None
     draft: bool
+    fund_code_printed: bool = True
 
 
 @dataclass
@@ -59,6 +69,7 @@ class Score:
     correct: int
     weight_errors_pp: list[Decimal] = field(default_factory=list)
     basis_mismatches: int = 0
+    unlinked_funds: int = 0  # correct rows whose fund code is on KAP but not in the report
     mistakes: list[str] = field(default_factory=list)  # human-readable, for the review
     gold_verified: bool = True
 
@@ -100,6 +111,8 @@ def read_gold(path: Path) -> list[GoldRow]:
                 asset_type=r["asset_type"],
                 held_fund_code=r["held_fund_code"] or None,
                 draft=(r.get("notes") or "").startswith(DRAFT_MARK),
+                fund_code_printed=not r["held_fund_code"]
+                or fund_code_in_quote(r["held_fund_code"], r["quote"]),
             )
             for r in csv.DictReader(f)
         ]
@@ -137,18 +150,23 @@ def _same_instrument(h: Holding, g: GoldRow) -> bool:
     return _same_name(h.name, g.name)
 
 
+def _unlinked(h: Holding, g: GoldRow) -> bool:
+    return h.held_fund_code is None and g.held_fund_code is not None and not g.fund_code_printed
+
+
 def _wrong_fields(h: Holding, g: GoldRow) -> list[str]:
-    return [
-        name
-        for name, ours, theirs in (
-            ("asset_type", h.asset_type.value, g.asset_type),
-            ("held_fund_code", h.held_fund_code, g.held_fund_code),
-        )
-        if ours != theirs
-    ]
+    wrong = []
+    if h.asset_type.value != g.asset_type:
+        wrong.append("asset_type")
+    if h.held_fund_code != g.held_fund_code and not _unlinked(h, g):
+        wrong.append("held_fund_code")
+    return wrong
 
 
-def score(predicted: Sequence[Holding], gold: Sequence[GoldRow]) -> Score:
+def score(
+    predicted: Sequence[Holding], gold: Sequence[GoldRow], bad_quotes: Set[int] = frozenset()
+) -> Score:
+    """bad_quotes: row numbers of predicted rows whose quote is not on the page they name."""
     unmatched: dict[tuple[str, Decimal], list[GoldRow]] = defaultdict(list)
     for g in gold:
         unmatched[_key(g.isin, g.value)].append(g)
@@ -165,13 +183,16 @@ def score(predicted: Sequence[Holding], gold: Sequence[GoldRow]) -> Score:
         unmatched[_key(g.isin, g.value)].remove(g)
         result.matched += 1
         wrong = _wrong_fields(h, g)
+        if h.row_no in bad_quotes:
+            wrong.append("quote")
         if wrong:
             result.mistakes.append(f"row {h.row_no} (gold {g.row_no}): wrong {', '.join(wrong)}")
         else:
             result.correct += 1
+            result.unlinked_funds += _unlinked(h, g)
         if g.weight is None:
             continue  # nothing printed to compare with
-        if h.weight_basis.value == g.weight_basis:
+        if g.weight_basis in (h.weight_basis.value, WeightBasis.UNKNOWN.value):
             result.weight_errors_pp.append(abs(h.weight - g.weight) * 100)
         else:
             result.basis_mismatches += 1

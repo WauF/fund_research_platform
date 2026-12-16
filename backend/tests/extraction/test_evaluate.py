@@ -11,7 +11,8 @@ from decimal import Decimal
 import pytest
 
 from extraction.baseline import parse_report
-from extraction.evaluate import GoldRow, score
+from extraction.evaluate import GoldRow, read_gold, score
+from scripts.ingest_corpus import ROOT
 from tests.extraction.test_baseline import IRF_META, IRF_PAGES
 
 
@@ -156,3 +157,41 @@ def test_candidate_order_does_not_decide_correctness(irf):
     s = score([lot], [wrong, right])
     assert (s.matched, s.correct) == (1, 1)
     assert s.mistakes == [f"gold row 99: missed ({lot.isin}, {lot.value})"]
+
+
+def test_single_ratio_reports_get_a_weight_error(irf):
+    """#57: labels say "unknown", the extractor works the base out; the number is the same one."""
+    gold = [replace(g, weight_basis="unknown") for g in gold_from(irf)]
+    off = [
+        h.model_copy(update={"weight": h.weight + Decimal("0.0015")}) if h.row_no == 4 else h
+        for h in irf
+    ]
+    s = score(off, gold)
+    assert (len(s.weight_errors_pp), s.basis_mismatches) == (23, 0)
+    assert s.max_weight_error_pp == Decimal("0.15")
+
+
+def test_a_row_nobody_can_find_in_the_report_is_not_correct(irf):
+    s = score(irf, gold_from(irf), bad_quotes={4})
+    assert (s.matched, s.correct) == (23, 22)
+    assert "wrong quote" in s.mistakes[0]
+
+
+def test_a_fund_code_the_report_does_not_print(irf):
+    """Empty is accepted there and counted; a wrong code never is."""
+    gold = gold_from(irf)
+    i = next(i for i, g in enumerate(gold) if g.held_fund_code)
+    empty = [h.model_copy(update={"held_fund_code": None}) if h is irf[i] else h for h in irf]
+    assert score(empty, gold).correct == 22  # printed, so it should have been read
+
+    gold[i] = replace(gold[i], fund_code_printed=False)
+    s = score(empty, gold)
+    assert (s.correct, s.unlinked_funds) == (23, 1)
+    wrong = [h.model_copy(update={"held_fund_code": "ZZZ"}) if h is irf[i] else h for h in irf]
+    assert score(wrong, gold).correct == 22
+
+
+def test_gold_files_know_which_codes_are_printed():
+    gold = read_gold(ROOT / "data/gold/TPC_2026-09.csv")
+    gmstr = next(g for g in gold if g.held_fund_code == "FGS")
+    assert gmstr.fund_code_printed  # its ticker is, GMSTR
