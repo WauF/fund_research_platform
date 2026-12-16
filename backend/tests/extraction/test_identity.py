@@ -17,6 +17,7 @@ from scripts.llm_manual import replay
 IDENTITY = {
     "isin_missing", "isin_not_in_row", "type_mismatch", "currency_not_in_row",
     "currency_mismatch", "sign_mismatch", "fund_code_unknown", "isin_ambiguous", "duplicate_row",
+    "fund_code_not_in_row", "fund_code_foreign",
 }  # fmt: skip
 
 
@@ -355,3 +356,41 @@ def test_the_stored_weight_cannot_turn_its_sign():
     ]
     issues = check_total_weights(stored, result.summary, result.holdings)
     assert [i.row_no for i in issues] == [small.row_no]
+
+
+# --- Astra's third round --------------------------------------------------------------------------
+
+
+def test_a_quote_that_runs_into_the_next_row_does_not_lend_its_fund_code():
+    """USY: UP2 (51% of the fund) with the next row's code, UPD, at the end of its quote."""
+    record = recording("USY")
+    extraction, _ = replay(record)
+    rows = extraction.holdings
+    at = next(i for i, h in enumerate(rows) if h.held_fund_code == "UP2")
+    assert rows[at + 1].held_fund_code == "UPD" and rows[at].weight > Decimal("0.5")
+    page = record["pages"][rows[at].page - 1]
+    start = page.index(rows[at].quote)
+    until = page.index("UPD", start + len(rows[at].quote)) + 3
+    wrong = replaced(rows, rows[at].row_no, quote=page[start:until], held_fund_code="UPD")
+    codes = [i.code for i in validate(wrong, extraction, record["pages"]) if i.row_no]
+    assert codes == ["fund_code_not_in_row"]
+
+
+def test_a_foreign_etf_with_the_ticker_of_a_kap_fund():
+    """SHE holds the American ETF SHE: as a fund code that would be the fund holding itself."""
+    pages, result = baseline("SHE")
+    [etf] = [h for h in result.holdings if h.isin == "US78468R7474"]
+    assert etf.held_fund_code is None
+    rows = replaced(result.holdings, etf.row_no, held_fund_code="SHE")
+    assert [i.code for i in validate(rows, result, pages)] == ["fund_code_foreign"]
+
+
+def test_a_long_quote_cannot_borrow_the_next_rows_isin():
+    pages, result = baseline("AP7")
+    rows = {h.row_no: h for h in result.holdings}
+    page = pages[rows[2].page - 1]
+    start = page.index(rows[2].quote)
+    until = page.index("AHGAZ", start) + len("AHGAZ")
+    left = replaced(result.holdings, 2, quote=page[start:until], isin=rows[3].isin)
+    left = [h for h in left if h.row_no != 3]
+    assert "isin_not_in_row" in {i.code for i in validate(left, result, pages) if i.row_no == 2}

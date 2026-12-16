@@ -165,11 +165,15 @@ def printed_rows(holdings: Sequence[Holding], pages: Sequence[str]) -> dict[int,
     for row_no, i in start.items():
         stop = min(following[i], i + MAX_ROW_LINES)
         own = [lines[i][1]]
+        amounts_seen = amounts_in(own[0]) >= 2
         for j in range(i + 1, stop):
             text = lines[j][1]
-            # The quote itself may wrap before its amounts; the row never ends inside it.
-            if j > quoted_to[row_no] and (heading_types(text)[0] or amounts_in(text) >= 2):
+            # A quote may wrap before its amounts. After them, a line with amounts is another row,
+            # also when the quote runs on into it.
+            wraps = j <= quoted_to[row_no] and not amounts_seen
+            if not wraps and (heading_types(text)[0] or amounts_in(text) >= 2):
                 break
+            amounts_seen = amounts_seen or amounts_in(text) >= 2
             own.append(lines[j][1])
         heading = headings[i]
         out[row_no] = PrintedRow(tuple(own), *(heading or (None, None)))
@@ -233,6 +237,15 @@ def _currencies(text: str, cash: bool = False) -> set[str]:
     return found
 
 
+def fund_code_in(code: str, text: str) -> bool:
+    """Is the KAP fund code (or an exchange ticker known for it, GMSTR for FGS) a word in the text?
+
+    'BGP-AK PORTFÖY', '(CKL) YAPI', 'IOO - İŞ' all count; 'BGPX' does not.
+    """
+    names = {code} | {ticker for ticker, kap in ETF_TICKERS.items() if kap == code}
+    return any(re.search(rf"(?<![A-Z0-9]){re.escape(n)}(?![A-Z0-9])", text) for n in names)
+
+
 def _whole(isin: str, lines: Sequence[str]) -> bool:
     return any(isin in line.upper() for line in lines)
 
@@ -261,6 +274,17 @@ def check_identity(
     elif isin_mod.is_valid(h.isin) and h.isin not in in_row:
         says = f"; it prints {', '.join(sorted(in_row))}" if in_row else ""
         found.append(("isin_not_in_row", f"{h.isin} is not printed in this row{says}"))
+
+    if h.held_fund_code is not None:
+        code = h.held_fund_code  # not even in the quote: validation says so itself
+        if fund_code_in(code, h.quote) and not fund_code_in(code, " ".join(printed.lines)):
+            message = f"{h.held_fund_code} is not printed in this row"
+            found.append(("fund_code_not_in_row", message))
+        elif (
+            h.isin and not h.isin.startswith("TR") and h.held_fund_code not in ETF_TICKERS.values()
+        ):  # SHE holds the American ETF with the ticker SHE, not itself
+            message = f"{h.held_fund_code} is a fund on KAP, but {h.isin} is a foreign security"
+            found.append(("fund_code_foreign", message))
 
     if h.asset_type in (AssetType.EQUITY, AssetType.FUND) and says_etf(printed.lines):
         message = f"{h.asset_type}, but the row says it is an exchange-traded fund"

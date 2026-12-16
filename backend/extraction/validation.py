@@ -14,8 +14,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 from extraction import isin as isin_mod
-from extraction.fund_codes import ETF_TICKERS
-from extraction.identity import check_identity, printed_rows
+from extraction.identity import check_identity, fund_code_in, printed_rows
 from extraction.numbers import parse_number
 from schemas.holding import FUND_LIKE, AssetType, Holding, ReportSummary, Status, WeightBasis
 
@@ -107,12 +106,7 @@ def sign_printed(value: Decimal, lines: Sequence[str]) -> bool:
 
 
 def fund_code_in_quote(code: str, quote: str) -> bool:
-    """Is the KAP fund code (or an exchange ticker known for it, GMSTR for FGS) a word in the quote?
-
-    'BGP-AK PORTFÖY', '(CKL) YAPI', 'IOO - İŞ' all count; 'BGPX' does not.
-    """
-    names = {code} | {ticker for ticker, kap in ETF_TICKERS.items() if kap == code}
-    return any(re.search(rf"(?<![A-Z0-9]){re.escape(n)}(?![A-Z0-9])", quote) for n in names)
+    return fund_code_in(code, quote)
 
 
 def _check_holding(h: Holding, pages: Sequence[str], known_isins: set[str] | None) -> list[Issue]:
