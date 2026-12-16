@@ -57,10 +57,11 @@ def join_parts(*parts: str) -> str | None:
 
 
 # Countries whose securities the reports hold. Without them any two words could meet: HALKBANK and
-# 2026 pass the check digit. The first half of a real split ISIN has 9 to 11 characters.
+# 2026 pass the check digit. The same goes for words that start like a country (DENIZBANK, 109), so
+# a first half needs a digit or the W padding of fund ISINs, or it is a Turkish share (TRENETG).
 _COUNTRY = "(?:TR|US|IE|LU|DE|GB|FR|NL|CH|JE|GG|CA|JP|KY|BM|XS|IT|ES|SE|DK|FI|NO|AT|BE|AU|HK|KR)"
-_HEAD = re.compile(rf"^{_COUNTRY}[A-Z0-9]{{7,9}}$")
-_TAIL = re.compile(r"^[A-Z0-9]{0,2}[0-9]$")
+_HEAD = re.compile(rf"^(?=.*(?:\d|WW)){_COUNTRY}[A-Z0-9]{{7,9}}$|^TR[AE][A-Z]{{4}}\d?$")
+_TAIL = re.compile(r"^[A-Z0-9]{0,2}[0-9]$|^\d{4,5}$")
 _PRINTED = re.compile(rf"^{_COUNTRY}[A-Z0-9]{{9}}[0-9]$")
 
 

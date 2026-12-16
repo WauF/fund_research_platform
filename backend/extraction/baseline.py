@@ -420,6 +420,8 @@ def parse_report(
         if isin and name != row.line:  # a later lot must not inherit a fallback name
             names_by_isin.setdefault(isin, name)
         held_fund_code = _held_fund_code(name, row.asset_type)
+        if isin and not isin.startswith("TR") and held_fund_code not in ETF_TICKERS.values():
+            held_fund_code = None  # 'DISK - US ETF' starts like a fund code, but isn't on KAP
         try:
             value, weight, total_weight = _read_numbers(row, portfolio_value)
             holdings.append(

@@ -71,7 +71,7 @@ EXPECTED_CODE = {
     "ISINs of two rows swapped": "isin_not_in_row",
     "ISIN lost": "isin_missing",
     "wrong type": "type_mismatch",
-    "wrong currency": "currency_not_in_row",
+    "wrong currency": "currency_mismatch, currency_not_in_row",
     "quote not in the PDF": "quote_not_found",
     "same line twice": "duplicate_row",
 }
@@ -114,7 +114,9 @@ def caught(fault: Fault, irb, rows: Sequence[int], code: str | None = None) -> t
         tried += 1
         issues = validate_report(changed, summary, pages).issues
         if code:
-            hits += any(x.code == code and x.row_no == holdings[i].row_no for x in issues)
+            hits += any(
+                x.code in code.split(", ") and x.row_no == holdings[i].row_no for x in issues
+            )
         else:
             hits += any(x.row_no in (None, holdings[i].row_no) for x in issues)
     return hits, tried

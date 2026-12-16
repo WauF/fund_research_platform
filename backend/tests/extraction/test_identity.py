@@ -6,17 +6,17 @@ from decimal import Decimal
 import pytest
 
 from extraction.baseline import parse_report
-from extraction.identity import heading_types, printed_rows
+from extraction.identity import amounts_in, heading_types, known_ticker, printed_rows
 from extraction.isin import find_in_lines
 from extraction.pdf_text import extract_pages
-from extraction.validation import sign_printed, validate_report
-from schemas.holding import AssetType, Status
+from extraction.validation import check_total_weights, sign_printed, validate_report
+from schemas.holding import AssetType, Status, WeightBasis
 from scripts.ingest_corpus import RECORDED, ROOT, _meta, read_corpus
 from scripts.llm_manual import replay
 
 IDENTITY = {
     "isin_missing", "isin_not_in_row", "type_mismatch", "currency_not_in_row",
-    "currency_mismatch", "sign_mismatch", "fund_code_unknown",
+    "currency_mismatch", "sign_mismatch", "fund_code_unknown", "isin_ambiguous", "duplicate_row",
 }  # fmt: skip
 
 
@@ -42,8 +42,10 @@ def test_no_false_alarm_on_standard_reports(code):
 
 @pytest.mark.parametrize("path", sorted(RECORDED.glob("*.json")), ids=lambda p: p.name[:3])
 def test_no_false_alarm_on_recorded_reports(path):
-    _, check = replay(json.loads(path.read_text(encoding="utf-8")))
+    record = json.loads(path.read_text(encoding="utf-8"))
+    extraction, check = replay(record)
     assert [i for i in check.issues if i.code in IDENTITY] == []
+    assert len(printed_rows(extraction.holdings, record["pages"])) == len(extraction.holdings)
 
 
 @pytest.mark.parametrize("code", ["SUA", "USY"])
@@ -214,7 +216,7 @@ def test_currency_comes_from_the_row_before_the_isin():
     row = result.holdings[0]
     assert row.isin.startswith("TR")
     rows = replaced(result.holdings, row.row_no, currency="TRX")
-    assert [i.code for i in validate(rows, result, pages)] == ["currency_not_in_row"]
+    assert [i.code for i in validate(rows, result, pages)] == ["currency_mismatch"]
 
 
 def test_a_currency_we_never_saw_is_not_an_alarm():
@@ -249,3 +251,107 @@ def test_a_lower_case_isin_keeps_its_row():
     [row] = read_corpus(ROOT / "data" / "corpus.csv", ["IRF"])
     result = parse_report(pages, _meta(row))
     assert len(result.holdings) == 23 and result.holdings[0].isin == "TRENETG00027"
+
+
+# --- Astra's second round -------------------------------------------------------------------------
+
+
+def reparsed(code: str, *changes: tuple[str, str]):
+    """The baseline on a report whose text is changed as given. Every change must hit something."""
+    [row] = read_corpus(ROOT / "data" / "corpus.csv", [code])
+    pages = extract_pages(ROOT / row["local_path"])
+    for old, new in changes:
+        assert any(old in p for p in pages), old
+        pages = [p.replace(old, new) for p in pages]
+    return pages, parse_report(pages, _meta(row))
+
+
+def test_a_quote_that_wraps_before_its_amounts_keeps_its_isin():
+    pages, result = baseline("IDY")
+    row = result.holdings[1]
+    assert row.isin == "US6153691059"
+    pages = [p.replace(row.isin, f"\n{row.isin}", 1) for p in pages]
+    assert [i for i in validate(result.holdings, result, pages) if i.code in IDENTITY] == []
+    lost = replaced(result.holdings, row.row_no, isin=None)
+    assert "isin_missing" in {i.code for i in validate(lost, result, pages)}
+
+
+def test_a_foreign_etf_is_never_a_kap_fund():
+    _, result = reparsed("ECA", ("DISK US ETF", "DISK - US ETF"))
+    [disk] = [h for h in result.holdings if h.name.startswith("DISK")]
+    assert (disk.asset_type, disk.held_fund_code) == (AssetType.ETF, None)
+
+
+def test_a_ticker_of_the_next_row_is_not_this_rows():
+    assert known_ticker(["GMSTR QNB FİNANS 1,00 2,00"]) == "GMSTR"
+    assert known_ticker(["AEFES ANADOLU EFES 5.834.400,00 0,37% GMSTR"]) is None
+    assert known_ticker([]) is None
+
+
+def test_the_wrong_half_of_an_ambiguous_isin_is_flagged_too():
+    pages, result = reparsed("PBI", ("PORTFÖY W3", "PORTFÖY 24 W3"))
+    [ak3] = [h for h in result.holdings if h.held_fund_code == "AK3"]
+    for isin in ("TRMAK3WWWW24", "TRMAK3WWWWW3"):
+        rows = replaced(result.holdings, ak3.row_no, isin=isin)
+        codes = [i.code for i in validate(rows, result, pages) if i.row_no == ak3.row_no]
+        assert codes == ["isin_ambiguous"]
+
+
+def test_a_fund_code_is_not_a_currency():
+    pages, result = baseline("PBI")
+    [mad] = [h for h in result.holdings if h.held_fund_code == "MAD"]
+    rows = replaced(result.holdings, mad.row_no, currency="MAD")
+    assert [i.code for i in validate(rows, result, pages)] == ["currency_mismatch"]
+
+
+def test_an_unknown_currency_read_as_lira_is_flagged():
+    pages, result = reparsed("IDY", ("CAD", "AUD"))
+    [aud] = [h for h in result.holdings if h.currency == "AUD"]
+    rows = replaced(result.holdings, aud.row_no, currency="TRY")
+    assert "currency_mismatch" in {i.code for i in validate(rows, result, pages)}
+
+
+@pytest.mark.parametrize("split", ["TRENETG\n00027", "TRENETG0\n0027"])
+def test_a_share_isin_split_early_is_still_read(split):
+    pages, result = reparsed("IRF", ("TRENETG00027", split))
+    assert result.holdings[0].isin == "TRENETG00027"
+    assert validate(result.holdings, result, pages) == []
+
+
+@pytest.mark.parametrize(
+    "lines", [["DENIZBANK", "109 GÜN"], ["SECURITIES", "18"], ["CATERPILLAR", "0"]]
+)
+def test_words_that_start_like_a_country_are_not_an_isin(lines):
+    assert find_in_lines(lines) == set()
+
+
+@pytest.mark.parametrize(
+    ("line", "amounts"),
+    [
+        ("HAZİNE 01.03.2028 30/09/26 TRT010328T12", 0),  # dates
+        ("3.503.792,4658 0,047745793", 2),  # EID: four and nine decimals
+        ("-64.900,00 17,746365 -1.170.796,00", 3),
+        ("102.00 414.0014.07.2026", 1),  # GTM glues a price to a date
+    ],
+)
+def test_amounts_are_told_from_dates(line, amounts):
+    assert amounts_in(line) == amounts
+
+
+def test_more_than_one_space_before_the_amount():
+    for apart in ("-  22.260,00", "-\t22.260,00"):
+        assert sign_printed(Decimal("-22260.00"), [f"AEFES TL {apart} 0,00"])
+
+
+def test_the_stored_weight_cannot_turn_its_sign():
+    """The printed total weight is a column of its own, read after the other checks."""
+    _, result = baseline("IRB")
+    small = next(h for h in result.holdings if -0.0005 < h.weight < 0 and h.value < 0)
+    stored = [
+        h.model_copy(update={"weight_basis": WeightBasis.TOTAL, "weight": -h.weight})
+        if h is small
+        else h
+        for h in result.holdings
+    ]
+    issues = check_total_weights(stored, result.summary, result.holdings)
+    assert [i.row_no for i in issues] == [small.row_no]

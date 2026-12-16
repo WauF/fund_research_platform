@@ -87,7 +87,7 @@ _HEADINGS: tuple[tuple[str, frozenset[AssetType] | None], ...] = (
 )
 # Two amounts on one line: the next row (perhaps one the extraction missed) or a total. No real
 # continuation line in the corpus has more than one.
-_AMOUNT = re.compile(r"(?<![\d.,])-?\d{1,3}(?:[.,]\d{3})*[.,]\d{2}(?!\d)")
+_AMOUNT = re.compile(r"(?<![\d.,/])-?\d{1,3}(?:[.,]\d{3})*[.,]\d{2,}(?![.,/]?\d)")  # not a date
 _TOTAL = re.compile(r"(GRUP |ARA )?TOPLAM(I)?\b", re.IGNORECASE)
 # Garanti's heading for fund rows, and also how a long name wraps (USY, under GMSTR). It is a
 # heading only right after another heading or a total.
@@ -97,12 +97,19 @@ _COLUMNS = re.compile(r" ihracci nominal.*$")  # Ziraat prints the column names 
 
 def heading_types(line: str) -> tuple[bool, frozenset[AssetType] | None]:
     """(is it a known section heading?, the types it allows). 'C) DEVLET TAHVİLİ' -> bond."""
+    if amounts_in(line) >= 2:
+        return False, None  # a row: 'VIOP Nakit Teminatı 11.927.534,70 11.927.534,70 100,00 3,58'
     text = _COLUMNS.sub("", fold(line)).rstrip(" :")
     for candidate in (text, _strip_label(text)):
         for pattern, types in _HEADINGS:
             if re.fullmatch(pattern, candidate):
                 return True, types
     return False, None
+
+
+def amounts_in(text: str) -> int:
+    """How many decimal numbers a line prints; a row's own line has at least two."""
+    return len(_AMOUNT.findall(text))
 
 
 def _strip_label(text: str) -> str:
@@ -120,6 +127,7 @@ def printed_rows(holdings: Sequence[Holding], pages: Sequence[str]) -> dict[int,
         first_of_page.setdefault(no, i)
 
     start: dict[int, int] = {}  # row_no -> line index
+    quoted_to: dict[int, int] = {}  # row_no -> the line its quote ends on
     used: set[int] = set()
     for h in holdings:
         quote = _squash(h.quote)
@@ -127,8 +135,10 @@ def printed_rows(holdings: Sequence[Holding], pages: Sequence[str]) -> dict[int,
             continue
         end = first_of_page.get(h.page + 1, len(lines))
         for i in range(first_of_page[h.page], end):
-            if i not in used and squashed[i] and _starts_in(quote, squashed, i):
-                start[h.row_no] = i
+            if i in used or not squashed[i]:
+                continue
+            if (last := _quote_ends(quote, squashed, i)) is not None:
+                start[h.row_no], quoted_to[h.row_no] = i, last
                 used.add(i)
                 break
 
@@ -157,7 +167,8 @@ def printed_rows(holdings: Sequence[Holding], pages: Sequence[str]) -> dict[int,
         own = [lines[i][1]]
         for j in range(i + 1, stop):
             text = lines[j][1]
-            if heading_types(text)[0] or len(_AMOUNT.findall(text)) >= 2:
+            # The quote itself may wrap before its amounts; the row never ends inside it.
+            if j > quoted_to[row_no] and (heading_types(text)[0] or amounts_in(text) >= 2):
                 break
             own.append(lines[j][1])
         heading = headings[i]
@@ -165,13 +176,20 @@ def printed_rows(holdings: Sequence[Holding], pages: Sequence[str]) -> dict[int,
     return out
 
 
-def _starts_in(quote: str, squashed: Sequence[str], i: int) -> bool:
-    """Does the quote start on line i? It may run over the following lines."""
+def _quote_ends(quote: str, squashed: Sequence[str], i: int) -> int | None:
+    """The line a quote that starts on line i ends on; None if it doesn't start there."""
     text, j = "", i
     while j < len(squashed) and len(text) < len(quote) + len(squashed[i]):
         text += squashed[j]
         j += 1
-    return 0 <= text.find(quote) < len(squashed[i])
+    at = text.find(quote)
+    if not 0 <= at < len(squashed[i]):
+        return None
+    covered, last = len(squashed[i]), i
+    while covered < at + len(quote):
+        last += 1
+        covered += len(squashed[last])
+    return last
 
 
 _SAYS_ETF = re.compile(r"\bborsa ?y(atirim |\.) ?fonu\b|\bbyf\b|\betf\b")
@@ -195,14 +213,28 @@ def says_etf(lines: Sequence[str]) -> bool:
 
 
 def known_ticker(lines: Sequence[str]) -> str | None:
-    """A ticker of fund_codes.ETF_TICKERS printed as a word on the row's lines."""
-    words = {w.strip("(),") for line in lines for w in line.split()}
-    return next((t for t in ETF_TICKERS if t in words), None)
+    """The ticker a row starts with, if fund_codes.ETF_TICKERS knows it.
+
+    Only the first word: a quote that runs into the next row must not turn AEFES into GMSTR.
+    """
+    first = " ".join(lines).split()[:1]
+    return first[0] if first and first[0] in ETF_TICKERS else None
 
 
-def _currencies(text: str) -> set[str]:
+def _currencies(text: str, cash: bool = False) -> set[str]:
+    """The currencies a line prints: the words of the table above and, on a cash row, any code
+    printed twice at the start ('AUD AUD AUD 142,20 ...'). Other capitals are names: MAD is a fund
+    in PBI, not the dirham, and fund rows can start with their code twice too."""
     words = re.findall(r"[A-ZÇĞİÖŞÜ]+", text)
-    return {_CURRENCY_WORDS[w] for w in words if w in _CURRENCY_WORDS}
+    found = {_CURRENCY_WORDS[w] for w in words if w in _CURRENCY_WORDS}
+    first = text.split()[:2]
+    if cash and len(first) == 2 and first[0] == first[1] and re.fullmatch(r"[A-Z]{3}", first[0]):
+        found.add(_CURRENCY_WORDS.get(first[0], first[0]))
+    return found
+
+
+def _whole(isin: str, lines: Sequence[str]) -> bool:
+    return any(isin in line.upper() for line in lines)
 
 
 def check_identity(
@@ -223,6 +255,9 @@ def check_identity(
         ):  # options carry codes that only look like ISINs (TROXIST38KV9)
             message = f"the row prints {', '.join(sorted(broken))}, which fails the check digit"
             found.append(("isin_missing", message))
+    elif h.isin in in_row and len(in_row) > 1 and not _whole(h.isin, printed.lines):
+        message = f"the two halves can be joined as {' or '.join(sorted(in_row))}"
+        found.append(("isin_ambiguous", message))
     elif isin_mod.is_valid(h.isin) and h.isin not in in_row:
         says = f"; it prints {', '.join(sorted(in_row))}" if in_row else ""
         found.append(("isin_not_in_row", f"{h.isin} is not printed in this row{says}"))
@@ -240,15 +275,15 @@ def check_identity(
             ("type_mismatch", f"{h.asset_type}, but it is printed under {printed.heading}")
         )
 
-    own = _currencies(printed.lines[0])
-    if h.currency != "TRY":
-        text = " ".join([*printed.lines, printed.heading or ""])
-        # The code itself counts too, so a currency missing from the table above (AUD) is fine.
-        printed_there = h.currency in _currencies(text) | set(re.findall(r"[A-Z]+", text))
+    own = _currencies(printed.lines[0], cash=h.asset_type is AssetType.CASH)
+    if own:
+        if h.currency not in own:
+            message = f"{h.currency}, but the row prints {', '.join(sorted(own))}"
+            found.append(("currency_mismatch", message))
+    elif h.currency != "TRY":
+        near = _currencies(" ".join([*printed.lines, printed.heading or ""]))
         # SUA prints 'US1921085049 CDE US EQUITY' and no currency column at all.
-        from_isin = not own and h.currency == "USD" and (h.isin or "").startswith("US")
-        if not printed_there and not from_isin:
+        from_isin = h.currency == "USD" and (h.isin or "").startswith("US")
+        if h.currency not in near and not from_isin:
             found.append(("currency_not_in_row", f"{h.currency} is not printed in this row"))
-    elif own and "TRY" not in own:
-        found.append(("currency_mismatch", f"TRY, but the row prints {', '.join(sorted(own))}"))
     return found

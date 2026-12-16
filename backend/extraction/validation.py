@@ -100,7 +100,7 @@ def sign_printed(value: Decimal, lines: Sequence[str]) -> bool:
     '- 22.260,00' would pass for '-22.260,00'. Where the document itself prints the minus apart, it
     can't be told from a dash after a name ('IOO - İŞ'), so both signs are accepted.
     """
-    text = " ".join(lines)
+    text = " ".join(" ".join(lines).split())
     joined = re.sub(r"(?<!\S)([-−–(]) (?=\d)", r"\1", text)
     printed = _numbers_in(text) | _numbers_in(joined)
     return value in printed or -value not in printed
@@ -375,7 +375,8 @@ def check_total_weights(
                 continue
             implied = portfolio[h.row_no] * summary.portfolio_share()
             what = "its portfolio weight x portfolio / total value"
-        if abs(implied - h.weight) > ROW_WEIGHT_TOLERANCE:
+        # A small weight can turn its sign within the tolerance.
+        if abs(implied - h.weight) > ROW_WEIGHT_TOLERANCE or implied * h.weight < 0:
             message = f"weight {h.weight:.4f}, but {what} is {implied:.4f}"
             issues.append(Issue("total_weight_mismatch", message, h.row_no))
     return issues
