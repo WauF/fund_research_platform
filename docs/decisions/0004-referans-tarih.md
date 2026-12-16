@@ -1,7 +1,7 @@
 # 0004 — Referans tarih ve birincil rapor seçimi
 
 - **Tarih:** 2026-10-25
-- **Durum:** önerildi
+- **Durum:** önerildi (Paket B onayladı, 16.12.2026; `exposure/service.py` kökün `period_end` değerini referans alıp her alt fon için en yakın raporu seçiyor)
 - **Karar verenler:** Mehmet Akif Çavuş
 
 ## Bağlam

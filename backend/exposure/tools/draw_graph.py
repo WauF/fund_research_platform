@@ -15,12 +15,12 @@ import networkx as nx
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 
-ROOT_DIR = Path(__file__).resolve().parents[1]
+ROOT_DIR = Path(__file__).resolve().parents[2]
 RESULTS_DIR = ROOT_DIR / "evaluations" / "results"
 sys.path.insert(0, str(ROOT_DIR))
 
-from evaluations.pdf_fixture import load_pdf_fixture  # noqa: E402
 from exposure.graph import build_graph, node_key  # noqa: E402
+from exposure.tools.pdf_fixture import load_pdf_fixture  # noqa: E402
 from schemas.holding import Holding  # noqa: E402
 
 PATH_FLOOR = 1e-12

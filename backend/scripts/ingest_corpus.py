@@ -37,7 +37,7 @@ from extraction.baseline import (
     detect_meta,
     parse_report,
 )
-from extraction.ingest import BASELINE_MODEL, ingest_baseline, ingest_llm
+from extraction.ingest import BASELINE_MODEL, ImpossibleWeight, ingest_baseline, ingest_llm
 from extraction.llm import extract_with_llm, validate_extraction
 from extraction.llm_client import RecordedClient, StaleRecording
 from extraction.ocr import is_ocr
@@ -55,7 +55,7 @@ RECORDED = ROOT / "backend" / "tests" / "recorded"
 @dataclass
 class Outcome:
     fund_code: str
-    result: str  # saved | skipped | unsupported | missing
+    result: str  # saved | skipped | unsupported | failed | missing
     detail: str = ""
 
 
@@ -123,6 +123,9 @@ def ingest_corpus(
             )
         except UnsupportedTemplate as exc:  # the right title, but no rows the baseline can read
             outcomes.append(Outcome(code, "unsupported", str(exc)))
+            continue
+        except ImpossibleWeight as exc:  # one report's problem, not the end of the batch
+            outcomes.append(Outcome(code, "failed", str(exc)))
             continue
         detail = f"document {document.id}, {len(run.holdings)} rows, {run.status.value}"
         outcomes.append(Outcome(code, "saved", detail))
@@ -201,13 +204,17 @@ def ingest_recordings(
                 Outcome(code, "skipped", f"document {document.id} already has this run")
             )
             continue
-        run = ingest_llm(
-            session,
-            document_id=document.id,
-            extraction=extraction,
-            pages=rec["pages"],
-            text_source=rec["text_source"],
-        )
+        try:
+            run = ingest_llm(
+                session,
+                document_id=document.id,
+                extraction=extraction,
+                pages=rec["pages"],
+                text_source=rec["text_source"],
+            )
+        except ImpossibleWeight as exc:
+            outcomes.append(Outcome(code, "failed", str(exc)))
+            continue
         detail = f"document {document.id}, {len(run.holdings)} rows, {run.status.value}"
         outcomes.append(Outcome(code, "saved", f"{detail} ({extraction.model})"))
     return outcomes

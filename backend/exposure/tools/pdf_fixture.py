@@ -9,20 +9,11 @@ from typing import Any
 
 from extraction import baseline
 from extraction.pdf_text import extract_pages
-from extraction.weights import to_total_basis
-from schemas.holding import Holding, ReportKind, ReportSummary
+from schemas.holding import ReportKind
 
-BACKEND_DIR = Path(__file__).resolve().parents[1]
+BACKEND_DIR = Path(__file__).resolve().parents[2]
 PROJECT_ROOT = BACKEND_DIR.parent
 CORPUS_PATH = PROJECT_ROOT / "data" / "corpus.csv"
-
-
-def normalize_holdings_to_total(
-    holdings: list[Holding],
-    summary: ReportSummary | None,
-) -> list[Holding]:
-    """Eski değerlendirme çağrılarını ortak FTD dönüşümüne yönlendir."""
-    return to_total_basis(holdings, summary)
 
 
 def load_pdf_fixture(path: Path, corpus_path: Path = CORPUS_PATH) -> dict[str, Any]:
