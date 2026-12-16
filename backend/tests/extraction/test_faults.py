@@ -138,11 +138,10 @@ def test_a_fault_in_any_row_is_flagged(name, irb):
 def test_a_dropped_row_is_flagged_however_small(irb):
     """The totals can't see a row under 0.02% of the portfolio; its unused printed line can."""
     pages, holdings, summary = irb
-    small = [
-        i
-        for i, h in enumerate(holdings)
-        if abs(h.value) / summary.portfolio_value < Decimal("2e-4")
-    ]
+    limit = summary.portfolio_value * Decimal("0.0002")
+    # Futures carry a notional value, but weight 0: the totals leave them out whatever it is.
+    unseen = (h.asset_type is AssetType.DERIVATIVE or abs(h.value) < limit for h in holdings)
+    small = [i for i, out_of_sight in enumerate(unseen) if out_of_sight]
     hits, tried = caught(drop, irb, small[::3])
     assert tried >= 15 and hits == tried
     changed = drop(list(holdings), small[0])
