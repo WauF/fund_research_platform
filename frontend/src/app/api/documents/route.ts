@@ -3,7 +3,12 @@ import { ConfigError, uploadDocument } from "@/lib/data";
 
 export async function POST(request: Request) {
   try {
-    const form = await request.formData();
+    let form: FormData;
+    try {
+      form = await request.formData();
+    } catch {
+      return Response.json({ ok: false, message: "Bir PDF dosyası seçin." }, { status: 400 });
+    }
     const file = form.get("file");
     if (!(file instanceof File) || file.size === 0) {
       return Response.json({ ok: false, message: "Bir PDF dosyası seçin." }, { status: 400 });

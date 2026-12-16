@@ -85,7 +85,7 @@ async function FundExposure({ params, searchParams }: Props) {
             id="compare"
             name="compare"
             defaultValue={compareText}
-            placeholder="Fon kodu"
+            placeholder="Örn. GTM"
             pattern="[A-Za-z0-9]{2,6}"
             className="w-32 rounded-md border border-zinc-300 bg-white px-3 py-1.5 font-mono text-sm uppercase"
           />
