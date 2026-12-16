@@ -17,6 +17,7 @@ backend/            Python 3.12 (uv)
   schemas/          Ortak Pydantic şemaları (3 onay)       — Paket A
   extraction/       PDF → Holding çıkarımı (LLM)           — Paket A
   exposure/         Look-through / risk motoru             — Paket B
+    tools/          Graf çizimi, HTML çıktısı, fixture dönüşümü (elle çalışır)
   tests/            pytest; fixtures/ ve recorded/ (kayıtlı LLM çıktıları)
   evaluations/      Gerçek LLM / piyasa verisi değerlendirmeleri (CI'da çalışmaz)
 frontend/           Next.js (TypeScript, Tailwind, App Router)

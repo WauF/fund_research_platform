@@ -225,12 +225,16 @@ Varsayılan olarak **en son run** döner, inceleme gerektirse bile. `run.status`
 | `include_graph` | `false` | `true` ise düğüm ve doğrudan kenar listesini ekler |
 | `cutoff` | `0.0005` | Bu etkin ağırlığın altındaki alt fonu `cut_off` olarak bırakır |
 | `top_k_paths` | `5` | Her yaprak için saklanan en büyük açıklama yolu sayısı |
-| `compare_with` | — | İkinci fonla etkin maruziyet overlap sonucunu ekler |
+| `compare_with` | — | İkinci fonla etkin maruziyet overlap sonucunu ekler; raporu hazır değilse ana sonuç korunur, `overlap=null` döner |
 
 Rapor seçimi ve cevap biçimi karar [0014](decisions/0014-exposure-api-ve-rapor-secimi.md) ile
 tanımlıdır. Cevaptaki `analytics.method_comparison` recursive ve matris sonuçlarının `10^-9`
 toleransında eşleşip eşleşmediğini; `analytics.hhi` ise yoğunlaşmanın look-through öncesi ve
 sonrasını gösterir.
+Holding satırlarının FTD toplamı 1 değilse kalan pay iki fona özel satırla görünür tutulur:
+`(FTD − FPD) / FTD` için `Fon düzeyi diğer varlık ve yükümlülükler`, tablonun FPD'yi açıklamayan
+kısmı `FPD/FTD − Σw` için (mutlak değeri %0,05'in üstündeyse) `Tabloda açıklanmayan fark`. Bu
+satırlar HHI'ya girmez; HHI yalnız enstrümanlar üzerinden hesaplanır.
 
 Örnek cevap (`GET /documents/1/holdings`, kısaltılmış):
 
