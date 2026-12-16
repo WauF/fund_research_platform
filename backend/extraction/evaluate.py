@@ -174,6 +174,27 @@ def _wrong_fields(h: Holding, g: GoldRow) -> list[str]:
     return wrong
 
 
+def _most_pairs(options: dict[int, list[GoldRow]]) -> dict[int, GoldRow]:
+    """Prediction -> gold row, each gold row once, for as many predictions as possible: a later one
+    may move an earlier one to another of its options, never push it out."""
+    taken: dict[int, int] = {}  # gold row_no -> prediction
+    rows = {g.row_no: g for gold in options.values() for g in gold}
+
+    def place(i: int, seen: set[int]) -> bool:
+        for g in options[i]:
+            if g.row_no in seen:
+                continue
+            seen.add(g.row_no)
+            if g.row_no not in taken or place(taken[g.row_no], seen):
+                taken[g.row_no] = i
+                return True
+        return False
+
+    for i in options:
+        place(i, set())
+    return {i: rows[row_no] for row_no, i in taken.items()}
+
+
 def score(
     predicted: Sequence[Holding],
     gold: Sequence[GoldRow],
@@ -198,18 +219,21 @@ def score(
     def candidates(h: Holding) -> list[GoldRow]:
         return [g for g in unmatched.get(_key(h.isin, h.value), []) if _same_instrument(h, g)]
 
-    # Rows that are right in everything are matched first. Otherwise a wrong copy of a row could
-    # take its place in the gold, and the score would depend on the order of the rows.
-    pairs: dict[int, GoldRow] = {}
-    for i, h in enumerate(predicted):
-        if h.row_no in bad_quotes:
-            continue
-        if g := next((c for c in candidates(h) if not _wrong_fields(h, c)), None):
-            unmatched[_key(g.isin, g.value)].remove(g)
-            pairs[i] = g
-    for i, h in enumerate(predicted):
-        if i not in pairs and (left := candidates(h)):
-            g = next((c for c in left if not _wrong_fields(h, c)), left[0])
+    # Rows that are right in everything are matched first, as many as possible. Otherwise a wrong
+    # copy, or a row with a vaguer name, could take the gold row of another, and the score would
+    # depend on the order. Among equals the earlier row of the report (row_no) counts.
+    order = sorted(range(len(predicted)), key=lambda i: predicted[i].row_no)
+    right = {
+        i: [g for g in candidates(predicted[i]) if not _wrong_fields(predicted[i], g)]
+        for i in order
+        if predicted[i].row_no not in bad_quotes
+    }
+    pairs = _most_pairs(right)
+    for g in pairs.values():
+        unmatched[_key(g.isin, g.value)].remove(g)
+    for i in order:
+        if i not in pairs and (left := candidates(predicted[i])):
+            g = next((c for c in left if not _wrong_fields(predicted[i], c)), left[0])
             unmatched[_key(g.isin, g.value)].remove(g)
             pairs[i] = g
 

@@ -16,7 +16,6 @@ never overwritten.
 from __future__ import annotations
 
 import argparse
-import csv
 import hashlib
 import json
 import re
@@ -33,9 +32,10 @@ from extraction.evaluate import GoldRow, Score, read_gold, score
 from extraction.llm import PROMPT_VERSION, LLMClient, extract_with_llm, validate_extraction
 from extraction.llm_client import OpenAICompatibleClient, RecordedClient, StaleRecording
 from extraction.pdf_text import document_text
-from extraction.validation import validate_report
+from extraction.validation import validate_report, value_in_quote
 from schemas.holding import Holding
 from scripts.evaluate_extraction import HELD_OUT
+from scripts.gold_spot_check import second_check
 from scripts.ingest_corpus import ROOT, _meta, read_corpus
 
 SETS = {
@@ -44,7 +44,6 @@ SETS = {
 }
 EXTRACTORS = ("baseline", "llm", "pipeline")
 RULES = Path("docs/notes/olcum-kurallari.md")
-SPOT_CHECKS = Path("data/gold/kontrol.csv")
 MIN_F1 = 0.95
 MAX_WEIGHT_ERROR_PP = Decimal("0.10")
 FROZEN = re.compile(r"^- \*\*Donduruldu:\*\* (\S+)", re.MULTILINE)
@@ -68,8 +67,10 @@ class Prediction:
     dropped: int = 0  # rows in the answer that could not be converted
 
 
-def _read(status: str, detail: str, model: str = "", raw_output: str = "") -> Prediction:
-    return Prediction(status, [], [], detail, model, raw_output)
+def _read(
+    status: str, detail: str, model: str = "", raw_output: str = "", dropped: int = 0
+) -> Prediction:
+    return Prediction(status, [], [], detail, model, raw_output, dropped)
 
 
 def run_baseline(row: dict[str, str], root: Path) -> Prediction:
@@ -108,9 +109,10 @@ def run_llm(row: dict[str, str], root: Path, client: LLMClient | None) -> Predic
         return _read("no_run", str(exc), client.model)
     except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
         return _read("failed", f"{type(exc).__name__}: {exc}", client.model)
+    dropped = sum(e.startswith("row ") and " not converted" in e for e in extraction.errors)
     if not extraction.holdings:
         why = "; ".join(extraction.errors)[:300] or "no rows"
-        return _read("failed", why, extraction.model, extraction.raw_output)
+        return _read("failed", why, extraction.model, extraction.raw_output, dropped)
     check = validate_extraction(extraction, pages)
     return Prediction(
         "ok",
@@ -118,7 +120,7 @@ def run_llm(row: dict[str, str], root: Path, client: LLMClient | None) -> Predic
         [asdict(i) for i in check.issues],
         model=extraction.model,
         raw_output=extraction.raw_output,
-        dropped=sum(e.startswith("row ") and " not converted" in e for e in extraction.errors),
+        dropped=dropped,
     )
 
 
@@ -139,14 +141,17 @@ def score_prediction(p: Prediction, gold: Sequence[GoldRow]) -> tuple[Score, set
 
 
 def _shows_value(h: Holding) -> bool:
-    """Are the value's digits in the quote? "TL" is on every page and shows nothing.
+    """Is the value printed in the quote? "TL" is on every page and shows nothing.
 
-    Digits only: PDF text can glue the value to the next column (veri-bulgulari §5.20), and that is
-    the report's fault, not a wrong quote.
+    As a number of its own, or with the next column glued to it ('15,439,556.31100.00%',
+    veri-bulgulari §5.20): that is the report's fault, not a wrong quote.
     """
-    digits = re.sub(r"\D", "", h.quote)
-    printed = {f"{abs(h.value):.2f}", f"{abs(h.value).normalize():f}"}
-    return any(text.replace(".", "") in digits for text in printed)
+    if value_in_quote(h.value, h.quote):
+        return True
+    whole, cents = f"{abs(h.value):,.2f}".split(".")
+    printed = (f"{whole}.{cents}", f"{whole.replace(',', '.')},{cents}")
+    glued = (rf"(?<![\d.,]){re.escape(text)}\d{{1,3}}[.,]\d\d" for text in printed)
+    return h.value != 0 and any(re.search(pattern, h.quote) for pattern in glued)
 
 
 def pooled(scores: Sequence[Score]) -> Score:
@@ -177,15 +182,6 @@ def gold_file(fund: str, root: Path) -> Path:
     return root / "data" / "gold" / f"{fund}_2026-09.csv"
 
 
-def spot_checks(root: Path) -> set[tuple[str, str]]:
-    """(fund, sha256 of its gold file) a second person has checked (scripts.gold_spot_check)."""
-    path = root / SPOT_CHECKS
-    if not path.is_file():
-        return set()
-    with open(path, encoding="utf-8") as f:
-        return {(r["fund_code"], r["gold_sha256"]) for r in csv.DictReader(f)}
-
-
 def frozen_on(rules: str) -> date | None:
     """The date the rules were frozen; None while they are a draft or the date isn't one."""
     match = FROZEN.search(rules)
@@ -201,7 +197,6 @@ def check_ready(name: str, root: Path, dirty: str) -> None:
     """Refuse a held-out run that couldn't be defended (the rules file, §1)."""
     problems = []
     corpus = {r["fund_code"] for r in read_corpus(root / "data" / "corpus.csv")}
-    checked = spot_checks(root)
     for fund in SETS[name]:
         if fund not in corpus:
             problems.append(f"{fund}: not in data/corpus.csv")
@@ -212,7 +207,7 @@ def check_ready(name: str, root: Path, dirty: str) -> None:
             continue
         if drafts := sum(g.draft for g in gold):
             problems.append(f"{fund}: {drafts} TASLAK rows")
-        if name == "held-out" and (fund, _sha256(path)) not in checked:
+        if name == "held-out" and not second_check(fund, root):
             problems.append(f"{fund}: no second person checked this file (scripts.gold_spot_check)")
     if name == "held-out":
         if frozen_on((root / RULES).read_text(encoding="utf-8")) is None:
@@ -263,6 +258,7 @@ def evaluate(
         reports.append(entry)
     return {
         "set": name,
+        "llm": "recorded" if client is None else client.model,
         "commit": _git(root, "rev-parse", "HEAD"),
         "scored_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "prompt_version": PROMPT_VERSION,
@@ -271,6 +267,7 @@ def evaluate(
         "total": {
             e: {
                 **_numbers(pooled(scores[e])),
+                "f1_target": "met" if pooled(scores[e]).f1 >= MIN_F1 else "missed",  # not rounded
                 "weight_target": weight_target(pooled(scores[e])),
                 "reports_read": sum(r["runs"][e]["status"] == "ok" for r in reports),
                 "lowest_f1": min(r["runs"][e]["f1"] for r in reports),
@@ -337,8 +334,10 @@ def table(result: dict) -> str:
         read = f"{n['reports_read']} of {len(result['reports'])}"
         lines.append(f"| **All** | **{e}** | {read} | {cells(n)} |")
     n = result["total"]["pipeline"]
-    f1 = "met" if n["f1"] >= MIN_F1 else "missed"
-    lines += ["", f"Target for the pipeline: F1 {f1}, weight error {n['weight_target']}."]
+    lines += [
+        "",
+        f"Target for the pipeline: F1 {n['f1_target']}, weight error {n['weight_target']}.",
+    ]
     return "\n".join(lines) + "\n"
 
 
@@ -351,7 +350,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     dirty = _git(ROOT, "status", "--porcelain", "--", *INPUTS)  # new files count too
     check_ready(args.set, ROOT, dirty)
     commit = _git(ROOT, "rev-parse", "HEAD")
-    out = ROOT / "data" / "evaluation" / f"{args.set}_{args.llm}_{commit[:10]}.json"
+    # Held-out has one attempt per commit, whichever model answers: two would leave a choice.
+    kind = args.set if args.set == "held-out" else f"{args.set}_{args.llm}"
+    out = ROOT / "data" / "evaluation" / f"{kind}_{commit[:10]}.json"
     if not dirty:
         if out.exists():
             print(f"{out.relative_to(ROOT)} is already there: one attempt per commit")

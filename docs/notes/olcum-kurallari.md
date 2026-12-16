@@ -45,6 +45,8 @@ Raporda açıkça yazılacak sınırlar:
 
 Modelin verdiği ama koda çevrilemeyen satır da yanlış bir satır sayılır; sessizce düşmez.
 
+Aynı satır iki kez verilirse raporda önce gelen (satır numarası küçük olan) sayılır, diğeri yanlıştır.
+
 Yanlış değer ya da ISIN iki kez cezalandırılır: uydurulmuş bir satır ve kaçırılmış bir satır.
 
 **Raporda basılı olmayan fon kodu:** etiketleyen kodu KAP'tan bulur, prompt ise basılı olmayan kodu boş
@@ -80,6 +82,6 @@ aynı raporlarda kaçını okuyabildiler (`Read` sütunu) ve okuduklarında ne k
 cd backend && uv run python -m scripts.final_evaluation held-out --llm live
 ```
 
-Her commit için **bir deneme** vardır: sonuç `data/evaluation/` altına commit'in adıyla yazılır, üzerine
+Held-out'ta her commit için, hangi model olursa olsun, **bir deneme** vardır: sonuç `data/evaluation/` altına commit'in adıyla yazılır, üzerine
 yazılmaz ve yarıda kesilen deneme de dosya bırakır. Held-out başka bir komutla puanlanmaz. İçinde commit, prompt sürümü,
 bu dosyanın, her etiketin, her PDF'in ve modelin ham cevabının sha256'sı vardır.

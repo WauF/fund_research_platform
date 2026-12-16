@@ -253,3 +253,70 @@ def test_one_attempt_per_commit(monkeypatch, tmp_path, capsys):
     assert json.loads(left.read_text())["state"] == "started"
     assert fe.main(["development"]) == 1 and len(calls) == 1
     assert "one attempt per commit" in capsys.readouterr().out
+
+
+def test_a_path_is_not_a_way_around_the_fund_codes(monkeypatch):
+    for argument in ("./GPB", "gpb/../GPB"):
+        monkeypatch.setattr("sys.argv", ["evaluate_extraction", "recorded", argument])
+        with pytest.raises(SystemExit):
+            evaluate_extraction.main()
+
+
+def test_a_date_does_not_show_a_value_of_zero():
+    h = irf_baseline().holdings[0].model_copy(update={"value": Decimal(0), "quote": "10/08/26"})
+    assert not fe._shows_value(h)
+    assert fe._shows_value(h.model_copy(update={"quote": "OPSİYON 250,00 0,00 0,00"}))
+
+
+def test_an_answer_with_only_unreadable_rows_costs_precision_too(monkeypatch):
+    class Report:
+        holdings, summary, model, raw_output = [], None, "qwen", "{}"
+        errors = ["row 1 ('x') not converted: bad", "row 2 ('y') not converted: bad"]
+
+    monkeypatch.setattr(fe, "extract_with_llm", lambda *args: Report())
+    [row] = fe.read_corpus(ROOT / "data/corpus.csv", ["IRF"])
+    p = fe.run_llm(row, ROOT, Report())
+    assert (p.status, p.dropped) == ("failed", 2)
+    assert score_prediction(p, irf_gold())[0].predicted_rows == 2
+
+
+@pytest.mark.parametrize("name", ["Yusuf Eren", "Yusuf Eren ", "yusuf  eren", "Yusuf"])
+def test_the_labeller_under_any_spelling_is_not_the_second_person(ready, name):
+    gold = ready / "data/gold/IRF_2026-09.csv"
+    text = gold.read_text(encoding="utf-8")
+    signed = text.replace(
+        "portfolio,-", 'portfolio,"etiketlendi (2026-12-20, Yusuf Eren): elle"', 1
+    )
+    gold.write_text(signed, encoding="utf-8")
+    with pytest.raises(SystemExit, match="second person"):
+        spot_check(["IRF", "--ok", "--by", name], ready)
+    # Nor by writing the line by hand, or for other rows.
+    digest, rows = rows_to_check(gold)
+    numbers = " ".join(r["row_no"] for r in rows)
+    header = "fund_code,gold_sha256,rows,checked_by,checked_on\n"
+    for line in (f"IRF,{digest},{numbers},{name},x", f"IRF,{digest},1 2 3 4 5,Ahmet,x"):
+        (ready / "data/gold/kontrol.csv").write_text(header + line + "\n", encoding="utf-8")
+        with pytest.raises(SystemExit, match="no second person"):
+            check_ready("held-out", ready, dirty="")
+    assert spot_check(["IRF", "--ok", "--by", "Ahmet"], ready) == 0
+    check_ready("held-out", ready, dirty="")
+
+
+def test_held_out_has_one_attempt_whatever_the_model(monkeypatch, tmp_path):
+    monkeypatch.setattr(fe, "ROOT", tmp_path)
+    (tmp_path / "data/evaluation").mkdir(parents=True)
+    (tmp_path / "data/evaluation" / f"held-out_{'c' * 10}.json").write_text("{}")
+    monkeypatch.setattr(fe, "_git", lambda root, *args: "" if args[0] == "status" else "c" * 40)
+    monkeypatch.setattr(fe, "check_ready", lambda *args: None)
+    monkeypatch.setattr(fe, "evaluate", lambda *a, **k: pytest.fail("scored twice"))
+    for mode in ("recorded", "live"):
+        assert fe.main(["held-out", "--llm", mode]) == 1
+
+
+def test_the_f1_target_is_not_rounded(monkeypatch):
+    """484 of 509 rows with 510 given is 0.94995: shown as 0.950, but below the target."""
+    s = fe.Score(509, 510, 484, 484)
+    assert round(s.f1, 4) == 0.95 and s.f1 < fe.MIN_F1
+    monkeypatch.setitem(fe.SETS, "development", ("IRF",))
+    monkeypatch.setattr(fe, "pooled", lambda scores: s)
+    assert evaluate("development")["total"]["pipeline"]["f1_target"] == "missed"

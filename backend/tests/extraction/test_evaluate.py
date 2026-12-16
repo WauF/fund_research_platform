@@ -242,3 +242,23 @@ def test_only_the_labeller_says_a_code_is_not_printed(tmp_path, quote, note, pri
         writer.writeheader()
         writer.writerow(fields)
     assert read_gold(path)[0].fund_code_printed is printed
+
+
+def test_a_vague_row_does_not_take_the_only_match_of_a_specific_one(irf):
+    """TPC's two silver options are both worth 0 and differ only in their names."""
+    base = irf[1].model_copy(update={"value": Decimal(0)})
+    names = ("SLV NOV2026 65 C", "SLV OCT2026 63 C")
+    gold = gold_from(
+        [base.model_copy(update={"name": n, "row_no": i}) for i, n in enumerate(names, 1)]
+    )
+    vague = base.model_copy(update={"name": "SLV", "row_no": 1})
+    exact = base.model_copy(update={"name": names[0], "row_no": 2})
+    for rows in ([vague, exact], [exact, vague]):
+        assert score(rows, gold).correct == 2
+
+
+def test_a_second_copy_of_a_row_does_not_decide_the_weight_error(irf):
+    copy = irf[0].model_copy(update={"row_no": 99, "weight": Decimal("0.5")})
+    for rows in ([*irf, copy], [copy, *irf]):
+        s = score(rows, gold_from(irf))
+        assert (s.correct, s.predicted_rows, s.max_weight_error_pp) == (23, 24, 0)

@@ -14,6 +14,7 @@ import argparse
 import csv
 import hashlib
 import random
+import re
 import sys
 from collections.abc import Sequence
 from datetime import date
@@ -31,6 +32,42 @@ def rows_to_check(path: Path) -> tuple[str, list[dict[str, str]]]:
     _, rows, _ = read_rows(path)
     picked = random.Random(digest).sample(rows, min(ROWS, len(rows)))
     return digest, sorted(picked, key=lambda r: int(r["row_no"]))
+
+
+def _person(name: str) -> str:
+    return " ".join(name.replace("İ", "i").replace("I", "ı").casefold().split())
+
+
+def labelled_by(rows: list[dict[str, str]], name: str) -> bool:
+    """Is this person named as a labeller in the file: 'etiketlendi (2026-12-20, Yusuf Eren): ...'?
+
+    A shared first name is enough ('Yusuf' and 'Yusuf Eren'): the second check is about another
+    person, and there are three of us.
+    """
+    people = {
+        _person(m.group(1))
+        for r in rows
+        for m in re.finditer(r"\(\d{4}-\d\d-\d\d, ([^)]+)\)", r["notes"])
+    }
+    words = set(_person(name).split())
+    return any(words & set(person.split()) for person in people)
+
+
+def second_check(fund: str, root: Path) -> bool:
+    """Has somebody else checked the right rows of this file as it is now?"""
+    path, checks = root / "data/gold" / f"{fund}_2026-09.csv", root / "data/gold/kontrol.csv"
+    if not checks.is_file():
+        return False
+    digest, picked = rows_to_check(path)
+    numbers = " ".join(r["row_no"] for r in picked)
+    _, rows, _ = read_rows(path)
+    with open(checks, encoding="utf-8") as f:
+        return any(
+            (r["fund_code"], r["gold_sha256"], r["rows"]) == (fund, digest, numbers)
+            and r["checked_by"].strip()
+            and not labelled_by(rows, r["checked_by"])
+            for r in csv.DictReader(f)
+        )
 
 
 def main(argv: Sequence[str] | None = None, root: Path = ROOT) -> int:
@@ -51,7 +88,7 @@ def main(argv: Sequence[str] | None = None, root: Path = ROOT) -> int:
         return 0
     if not (args.by or "").strip():
         parser.error("--ok needs --by")
-    if any(args.by.casefold() in r["notes"].split(":")[0].casefold() for r in rows):
+    if labelled_by(read_rows(path)[1], args.by):
         raise SystemExit(f"{args.by} labelled this file; a second person has to check it")
     out = root / "data" / "gold" / "kontrol.csv"
     new = not out.exists()

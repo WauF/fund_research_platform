@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -119,12 +120,14 @@ def as_dict(fund_code: str, run: Run, s: Score) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("source", choices=["baseline", "recorded", "live"])
-    parser.add_argument("funds", nargs="*")
+    parser.add_argument("funds", nargs="*", type=str.upper)
     args = parser.parse_args()
 
     funds = args.funds or sorted(
         p.name.split("_")[0] for p in GOLD.glob("*_2026-09.csv") if "summary" not in p.name
     )
+    if wrong := [f for f in funds if not re.fullmatch(r"[A-Z0-9]{2,6}", f)]:
+        parser.error(f"not a fund code: {', '.join(wrong)}")  # './GPB' would find the file too
     if held := sorted(set(funds) & set(HELD_OUT)):
         print(f"{', '.join(held)}: held-out, only scripts.final_evaluation scores it")
         funds = [f for f in funds if f not in HELD_OUT]
