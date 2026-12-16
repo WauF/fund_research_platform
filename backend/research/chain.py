@@ -333,8 +333,9 @@ def _retire(ctx: _Context, code: str, superseded: list[KapReport]) -> None:
             continue
         # Only a report that could be one of those documents is worth a request, on every run.
         # Its period alone doesn't say: AP7's corrected disclosure carried the PDF of the week
-        # before. Further apart than MAX_GAP_DAYS the two are never used for the same date.
-        slack = timedelta(days=sources.MAX_GAP_DAYS)
+        # before. Each is used up to MAX_GAP_DAYS from a reference date, on either side of it; twice
+        # that apart, no date uses both.
+        slack = timedelta(days=2 * sources.MAX_GAP_DAYS)
         first, last = report.period_start - slack, report.period_end + slack
         if not any(start <= last and end >= first for start, end in unsourced):
             continue
