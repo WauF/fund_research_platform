@@ -910,9 +910,9 @@ def test_only_superseded_reports_that_could_be_ours_are_looked_up(session, store
     )
     march = (date(2026, 3, 1), date(2026, 3, 31), ReportKind.MONTHLY)
     old = kap.add("BBF", b"", march, Revision.SUPERSEDED)
-    # The week after: AP7's corrected disclosure carried the PDF of the week before.
+    # AP7's corrected disclosure carried the PDF of the week before; this one is two weeks off.
     near = kap.add(
-        "BBF", b"", (date(2026, 10, 5), date(2026, 10, 9), ReportKind.WEEKLY), Revision.SUPERSEDED
+        "BBF", b"", (date(2026, 10, 12), date(2026, 10, 16), ReportKind.WEEKLY), Revision.SUPERSEDED
     )
     local = known("somewhere", RAW / "BBF" / "BBF_2026-09.pdf")
     research_fund(session, store, kap, "BBF", known_files=local)
