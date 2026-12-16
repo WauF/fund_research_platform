@@ -35,8 +35,9 @@ cevabında bekliyor.
     mutlak değeri %0,05'in üstündeyse eklenir; altı satır yuvarlamasıdır. Bu satır bir bilanço
     kalemi gibi etiketlenmez, çünkü hesaplamanın eksik kalan kısmını görünür tutar.
 - Bu artık yapraklar enstrüman değildir: doğrudan ve look-through HHI yalnız enstrüman yaprakları
-  üzerinden hesaplanır. Aksi halde IRF'in kendi ~%12'lik fon düzeyi satırı tek başına HHI'yı
-  muhasebe kaynaklı olarak ~%14 artırırdı.
+  üzerinden hesaplanır. Aksi halde HHI enstrüman yoğunlaşmasını değil muhasebe kalemlerini de
+  ölçerdi. HHI ağırlıkları önce normalize ettiği için etki fona göre değişir: IRF'de artık satırlar
+  dahil edilseydi look-through HHI 0,1007 yerine 0,0909 çıkardı (~%10 düşük; Akif'in #49 ölçümü).
 - `compare_with` fonunun incelenmiş başarılı raporu yoksa ana fon sonucu yine `200` döner;
   `overlap=null` ve açıklayıcı bir uyarı kullanılır. Fon kodunun hiç kaydı yoksa uyarı bunu
   ayrıca söyler ("fon kodunu kontrol edin").
