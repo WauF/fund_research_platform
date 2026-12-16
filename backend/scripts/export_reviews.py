@@ -4,17 +4,22 @@
     uv run python -m scripts.export_reviews
 
 Run ids and document ids differ in every database, so a decision is keyed by what is the same
-everywhere: the PDF's sha256, the run's model and prompt version, and the row number. `row` repeats
-the row's name and value: an import must find the same row there, or refuse the decision.
+everywhere: the PDF's sha256, the run's model and prompt version, and the row number. The same key
+can still mean another extraction after the code changed, so a decision also says what it was made
+on, and an import must refuse it if that differs:
+- `row`: the row's quote, name, value and ISIN as extracted;
+- `rows_sha256`: every row's number, quote and value, for a decision on the report as a whole.
 
-Decisions on a held-out report are left out until its labels exist (data/gold/<CODE>_2026-09.csv):
-the person who labels it must not see our results. Run this again afterwards to add them.
+Decisions on a held-out report are left out until its labels are finished: every row of
+data/gold/<CODE>_2026-09.csv labelled, none still TASLAK. The person who labels it must not see our
+results. Run this again afterwards to add them.
 Reads only; nothing in the database changes.
 """
 
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -23,6 +28,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from extraction.evaluate import read_gold
 from storage.corrections import as_text
 from storage.models import Correction, Document, ExtractionRun
 
@@ -36,12 +42,25 @@ def fund_codes(root: Path) -> dict[str, str]:
         return {r["sha256"]: r["fund_code"] for r in csv.DictReader(f)}
 
 
+def labelled(code: str, root: Path) -> bool:
+    """Is the report's gold file finished? An empty or half-checked one isn't."""
+    path = root / "data" / "gold" / f"{code}_2026-09.csv"
+    if not path.is_file():
+        return False
+    gold = read_gold(path)
+    return bool(gold) and not any(row.draft for row in gold)
+
+
+def rows_sha256(run: ExtractionRun) -> str:
+    """What the reviewer had in front of them, whatever the order or the number format."""
+    rows = sorted((h.row_no, h.quote, as_text(h.value)) for h in run.holdings)
+    return hashlib.sha256(json.dumps(rows, ensure_ascii=False).encode()).hexdigest()
+
+
 def export(session: Session, root: Path = ROOT) -> tuple[list[dict[str, Any]], list[str]]:
     """The decisions in the order they were made, and the fund codes of those held back."""
     funds = fund_codes(root)
-    unlabelled = {
-        c for c in HELD_OUT if not (root / "data" / "gold" / f"{c}_2026-09.csv").is_file()
-    }
+    unlabelled = {c for c in HELD_OUT if not labelled(c, root)}
     decisions, held = [], []
     query = (
         select(Correction, ExtractionRun, Document)
@@ -62,7 +81,15 @@ def export(session: Session, root: Path = ROOT) -> tuple[list[dict[str, Any]], l
                 "model": run.model,
                 "prompt_version": run.prompt_version,
                 "row_no": correction.row_no,
-                "row": {"name": row.name, "value": as_text(row.value)} if row else None,
+                "row": {
+                    "quote": row.quote,
+                    "name": row.name,
+                    "value": as_text(row.value),
+                    "isin": row.isin,
+                }
+                if row
+                else None,
+                "rows_sha256": rows_sha256(run),
                 "field": correction.field.value if correction.field else None,
                 "old_value": correction.old_value,
                 "new_value": correction.new_value,

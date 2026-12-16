@@ -6,7 +6,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 from schemas.holding import AssetType, Holding, ReportKind, WeightBasis
-from scripts.export_reviews import ROOT, export, fund_codes
+from scripts.export_reviews import ROOT, export, fund_codes, rows_sha256
 from storage import corrections, documents, extractions
 from storage.models import CorrectionField
 
@@ -50,21 +50,50 @@ def test_decisions_are_keyed_by_what_every_database_shares(session_factory, tmp_
     assert held == []
     key = ("fund_code", "pdf_sha256", "model", "prompt_version", "row_no")
     assert [fix[k] for k in key] == ["NJR", "a" * 64, "baseline", None, 7]
-    assert fix["row"] == {"name": "DEVLET TAHVİLİ", "value": "12.5"}  # same on SQLite and Postgres
+    assert fix["row"] == {  # the value reads the same on SQLite and Postgres
+        "quote": "satır",
+        "name": "DEVLET TAHVİLİ",
+        "value": "12.5",
+        "isin": "TRT131032113",  # as extracted, not as corrected
+    }
+    assert fix["rows_sha256"] == whole["rows_sha256"] and len(fix["rows_sha256"]) == 64
     assert (fix["field"], fix["old_value"], fix["new_value"]) == ("isin", "TRT131032113", ISIN)
     assert (whole["row_no"], whole["row"], whole["field"]) == (None, None, None)
     assert not {"id", "extraction_run_id", "document_id"} & set(fix)
     json.dumps([fix, whole])
 
 
-def test_a_held_out_report_is_held_back_until_it_is_labelled(session_factory, tmp_path):
+GOLD = ROOT / "data/gold/IRF_2026-09.csv"
+
+
+def test_a_held_out_report_is_held_back_until_its_labels_are_finished(session_factory, tmp_path):
     root = _corpus(tmp_path, {"b" * 64: "GPB"})
+    file = root / "data/gold/GPB_2026-09.csv"
+    finished = GOLD.read_text(encoding="utf-8")
+    header = finished.splitlines(keepends=True)[0]
+    half = finished.replace("portfolio,-", "portfolio,TASLAK", 1)
     with session_factory() as session:
         _report(session, "GPB", "b" * 64)
         assert export(session, root) == ([], ["GPB", "GPB"])
-        (root / "data/gold/GPB_2026-09.csv").touch()
+        for unfinished in (header, half):
+            file.write_text(unfinished, encoding="utf-8")
+            assert export(session, root) == ([], ["GPB", "GPB"])
+        file.write_text(finished, encoding="utf-8")
         decisions, held = export(session, root)
     assert (len(decisions), held) == (2, [])
+
+
+def test_another_extraction_of_the_same_report_has_another_fingerprint(session_factory):
+    from storage.models import ExtractionRun
+
+    with session_factory() as session:
+        _report(session, "NJR", "a" * 64)
+        run = session.query(ExtractionRun).one()
+        before = rows_sha256(run)
+        run.holdings[0].value = Decimal("12.500")
+        assert rows_sha256(run) == before  # the same number
+        run.holdings[0].quote = "başka satır"
+        assert rows_sha256(run) != before
 
 
 def test_the_committed_file_matches_the_corpus():

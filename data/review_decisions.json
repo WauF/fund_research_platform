@@ -6,9 +6,12 @@
   "prompt_version": null,
   "row_no": 263,
   "row": {
+   "quote": "TC ZIRAAT BANKASI TL 12/10/26 11 37,80 2.730.038.788,00 28/08/26 2.857.266.075,00 37,800000 2.825.628.856,93 19,10 6,05 5,72",
    "name": "TC ZIRAAT BANKASI",
-   "value": "2825628856.93"
+   "value": "2825628856.93",
+   "isin": null
   },
+  "rows_sha256": "a2452051baccfa7de091621cbcff83219a4da98b06d8b28c6802edd245fa4e5b",
   "field": null,
   "old_value": null,
   "new_value": null,
@@ -23,9 +26,12 @@
   "prompt_version": null,
   "row_no": 6,
   "row": {
+   "quote": "Yurtdışı Futures USD 835.998,44 40.905.654,47 100,00 0,02",
    "name": "Yurtdışı Futures USD Nakit Teminatı",
-   "value": "40905654.47"
+   "value": "40905654.47",
+   "isin": null
   },
+  "rows_sha256": "de13ff9887f07e4b11047beae43838625c1e9bb3151fa1f9d7ec0d3e427f65ec",
   "field": null,
   "old_value": null,
   "new_value": null,
@@ -40,6 +46,7 @@
   "prompt_version": "2026-11-30.1",
   "row_no": null,
   "row": null,
+  "rows_sha256": "b387a439f732e46ff53f70a23c04637710ec1c0f8ffb8a8f9eddbcbafe97da0c",
   "field": null,
   "old_value": null,
   "new_value": null,
@@ -54,9 +61,12 @@
   "prompt_version": "2026-11-30.1",
   "row_no": 39,
   "row": {
+   "quote": "TERS REPO - Hazine / Turkish 130131282,1900 130131282,191800 0,436524672",
    "name": "Ters Repo - Hazine / Turkish Treasury",
-   "value": "130131282.1918"
+   "value": "130131282.1918",
+   "isin": "TRT040729T14"
   },
+  "rows_sha256": "223ea71b079a82be09b7cc477c6f806eb2ddc20ad8e85e9e13ecea1065168505",
   "field": null,
   "old_value": null,
   "new_value": null,
@@ -71,9 +81,12 @@
   "prompt_version": "2026-11-30.1",
   "row_no": 40,
   "row": {
+   "quote": "Takasbank Para Piyasası- TPP 52056345,21000 52056345,205500 0,174622724",
    "name": "TPP",
-   "value": "52056345.2055"
+   "value": "52056345.2055",
+   "isin": null
   },
+  "rows_sha256": "223ea71b079a82be09b7cc477c6f806eb2ddc20ad8e85e9e13ecea1065168505",
   "field": null,
   "old_value": null,
   "new_value": null,
@@ -88,9 +101,12 @@
   "prompt_version": "2026-11-30.1",
   "row_no": 41,
   "row": {
+   "quote": "Takasbank Para Piyasası- TPP 700767,120000 700767,123300 0,002350719",
    "name": "TPP",
-   "value": "700767.1233"
+   "value": "700767.1233",
+   "isin": null
   },
+  "rows_sha256": "223ea71b079a82be09b7cc477c6f806eb2ddc20ad8e85e9e13ecea1065168505",
   "field": null,
   "old_value": null,
   "new_value": null,
@@ -105,6 +121,7 @@
   "prompt_version": "2026-11-30.1",
   "row_no": null,
   "row": null,
+  "rows_sha256": "223ea71b079a82be09b7cc477c6f806eb2ddc20ad8e85e9e13ecea1065168505",
   "field": null,
   "old_value": null,
   "new_value": null,
@@ -119,9 +136,12 @@
   "prompt_version": "2026-11-30.1",
   "row_no": 21,
   "row": {
+   "quote": "ZPLIB ZİRAAT PORTFÖY 10.000,00 1.831.000,00 %2,50",
    "name": "ZİRAAT PORTFÖY YÖNETİMİ A.Ş.BIST LİKİT BANKA ENDEKSİ HİSSE SENEDİ YOĞUN BORSA YATIRIM FONU",
-   "value": "1831000"
+   "value": "1831000",
+   "isin": null
   },
+  "rows_sha256": "2be9cd0a86c3723fbd5e45d035334089b78bc07b850741acf693972b11a9b5f4",
   "field": null,
   "old_value": null,
   "new_value": null,
@@ -136,9 +156,12 @@
   "prompt_version": "2026-11-30.1",
   "row_no": 23,
   "row": {
+   "quote": "Takasbank Para Piyasası- TPP 3503792,470000 3503792,465800 0,047745793",
    "name": "Takasbank Para Piyasası",
-   "value": "3503792.4658"
+   "value": "3503792.4658",
+   "isin": null
   },
+  "rows_sha256": "2be9cd0a86c3723fbd5e45d035334089b78bc07b850741acf693972b11a9b5f4",
   "field": null,
   "old_value": null,
   "new_value": null,
@@ -153,6 +176,7 @@
   "prompt_version": "2026-11-30.1",
   "row_no": null,
   "row": null,
+  "rows_sha256": "2be9cd0a86c3723fbd5e45d035334089b78bc07b850741acf693972b11a9b5f4",
   "field": null,
   "old_value": null,
   "new_value": null,
@@ -167,6 +191,7 @@
   "prompt_version": "2026-11-30.1",
   "row_no": null,
   "row": null,
+  "rows_sha256": "d9aef61023db30b09e5a1d0beee6ce3f51659dfe99cb6f8685f5f1a80356ee06",
   "field": null,
   "old_value": null,
   "new_value": null,
@@ -181,9 +206,12 @@
   "prompt_version": "2026-11-30.1",
   "row_no": 39,
   "row": {
+   "quote": "TAAHHÜT TRD190728116 10.010.136,990 Oo 10.010.136,99 Oo 52,63 0,80",
    "name": "TAAHHÜT",
-   "value": "10010136.99"
+   "value": "10010136.99",
+   "isin": "TRD190728116"
   },
+  "rows_sha256": "8ccd4fed5249382db3bc9c2ac821047143d896d3f8adc5e2977d8f6e88b21ece",
   "field": "isin",
   "old_value": "TRD190728116",
   "new_value": "TRD190728T16",
@@ -198,9 +226,12 @@
   "prompt_version": "2026-11-30.1",
   "row_no": 37,
   "row": {
+   "quote": "T.REPO HAZİNE TRT131032113 60.060.723,290 Ooo 60.060.723,29 (100,00 4,79",
    "name": "T.REPO HAZİNE",
-   "value": "60060723.29"
+   "value": "60060723.29",
+   "isin": "TRT131032113"
   },
+  "rows_sha256": "8ccd4fed5249382db3bc9c2ac821047143d896d3f8adc5e2977d8f6e88b21ece",
   "field": "isin",
   "old_value": "TRT131032113",
   "new_value": "TRT131032T13",
@@ -215,9 +246,12 @@
   "prompt_version": "2026-11-30.1",
   "row_no": 35,
   "row": {
+   "quote": "NPTLRF NUROL PORTFÖY YÖNETİNİ A.Ş. TRYNRPO00789 100.100,000 5.335.330,00 (o 100,00 0,43",
    "name": "NPTLRF NUROL PORTFÖY YÖNETİNİ A.Ş.",
-   "value": "5335330"
+   "value": "5335330",
+   "isin": "TRYNRPO00789"
   },
+  "rows_sha256": "8ccd4fed5249382db3bc9c2ac821047143d896d3f8adc5e2977d8f6e88b21ece",
   "field": null,
   "old_value": null,
   "new_value": null,
@@ -232,6 +266,7 @@
   "prompt_version": "2026-11-30.1",
   "row_no": null,
   "row": null,
+  "rows_sha256": "8ccd4fed5249382db3bc9c2ac821047143d896d3f8adc5e2977d8f6e88b21ece",
   "field": null,
   "old_value": null,
   "new_value": null,
@@ -246,6 +281,7 @@
   "prompt_version": "2026-11-30.1",
   "row_no": null,
   "row": null,
+  "rows_sha256": "4ef458a1b903163feaacda04437c428919fd5df0f437c94aabdb68a31a9d6ba9",
   "field": null,
   "old_value": null,
   "new_value": null,
