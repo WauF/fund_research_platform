@@ -1,7 +1,7 @@
 # 0008 — Extraction run kimliği ve hangi run'ın sunulacağı
 
 - **Tarih:** 2026-11-03
-- **Durum:** önerildi (Paket A ve B'nin onayı bekleniyor)
+- **Durum:** önerildi (Paket A'nın onayı bekleniyor; Paket B onayladı, 16.12.2026)
 - **Karar verenler:** Ahmet Emre Kurt
 
 ## Bağlam

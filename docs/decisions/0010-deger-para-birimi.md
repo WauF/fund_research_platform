@@ -1,7 +1,7 @@
 # 0010 — value alanı TL'dir; currency varlığın para birimidir
 
 - **Tarih:** 2026-11-28
-- **Durum:** önerildi (3 onay bekleniyor)
+- **Durum:** önerildi (Paket B onayladı, #28 ve 16.12.2026; diğer onaylar bekleniyor)
 - **Karar verenler:** Ahmet Emre Kurt
 
 ## Bağlam

@@ -4,14 +4,14 @@ from pathlib import Path
 
 import pytest
 
-from evaluations.export_graph_html import (
+from exposure.graph import build_graph
+from exposure.tools.export_graph_html import (
     _node_effective_weights,
     _short_name,
     calculate_full_radial_layout,
     calculate_radial_layout,
     prepare_graph_data,
 )
-from exposure.graph import build_graph
 from schemas.holding import Holding
 
 FIXTURES = Path(__file__).parent / "fixtures"
