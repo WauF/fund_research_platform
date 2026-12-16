@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { CorrectedValue } from "@/components/review/CorrectedValue";
+import { IssueList } from "@/components/review/IssueList";
 import { ResolveForm } from "@/components/review/ResolveForm";
 import { RowPanel } from "@/components/review/RowPanel";
 import { RunSelector } from "@/components/review/RunSelector";
@@ -181,17 +182,16 @@ async function Review({ params, searchParams }: Props) {
 
       {reportIssues.length > 0 && (
         <Notice tone="warning" title={`Rapor düzeyinde ${reportIssues.length} sorun`}>
-          <ul className="list-disc space-y-1 pl-5">
-            {reportIssues.map((issue, index) => (
-              <li key={index}>
-                <code className="font-mono text-xs">{issue.code}</code>: {issue.message}
-              </li>
-            ))}
-          </ul>
+          <div className="mt-2">
+            <IssueList issues={reportIssues} />
+          </div>
           {reportResolution ? (
-            <p className="mt-2 text-sm">
-              <StatusBadge status="ok" label="incelendi" /> {reportResolution.note} · {reportResolution.created_by} ·{" "}
-              {formatDateTime(reportResolution.created_at)}
+            <p className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+              <StatusBadge status="ok" label="incelendi" />
+              <span>{reportResolution.note}</span>
+              <span className="text-xs text-amber-800/70">
+                {reportResolution.created_by} · {formatDateTime(reportResolution.created_at)}
+              </span>
             </p>
           ) : (
             correctionsResult.ok && (
@@ -211,13 +211,11 @@ async function Review({ params, searchParams }: Props) {
         <FilterLink active={status === "needs_review"} href={href(documentId, { run: runParam, status: "needs_review" })}>
           İnceleme bekleyen
         </FilterLink>
-        <span className="ml-auto flex items-center gap-2">
+        <span
+          className="ml-auto flex items-center gap-2"
+          title={run.effective_status !== run.status ? `Doğrulama: ${run.status}, inceleme sonrası: ${run.effective_status}` : undefined}
+        >
           Çıkarım durumu: <StatusBadge status={run.effective_status} />
-          {run.effective_status !== run.status && (
-            <span className="text-xs text-zinc-500" title="Doğrulamanın verdiği durum ve inceleme sonrası durum">
-              (doğrulama: {run.status}, inceleme sonrası: {run.effective_status})
-            </span>
-          )}
         </span>
       </div>
 
@@ -364,9 +362,6 @@ function HoldingsTable({
           })}
         </tbody>
       </table>
-      <p className="border-t border-zinc-100 px-3 py-2 text-xs text-zinc-500">
-        Ayrıntı, PDF sayfası ve düzeltme için bir satıra tıklayın.
-      </p>
     </div>
   );
 }

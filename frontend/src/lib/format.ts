@@ -40,6 +40,25 @@ export function formatPercent(value: Numeric): string {
   return percentFormat.format(asNumeric(value));
 }
 
+// Below this a two-decimal percent rounds to "%0,00", which reads as zero.
+const SMALLEST_PERCENT = 0.00005;
+const precisePercentFormat = new Intl.NumberFormat("tr-TR", { style: "percent", maximumSignificantDigits: 3 });
+
+/**
+ * A computed weight (a fraction) for display: like formatPercent, but a tiny value that is not
+ * zero reads "< %0,01" instead of "%0,00", and never in exponent form (6.9e-12).
+ */
+export function formatWeight(value: number | null | undefined): string {
+  if (value === null || value === undefined) return "—";
+  if (value !== 0 && Math.abs(value) < SMALLEST_PERCENT) return value > 0 ? "< %0,01" : "> -%0,01";
+  return percentFormat.format(value);
+}
+
+/** The same weight with three significant digits, for a tooltip: 9.81e-6 → "%0,000981". */
+export function formatWeightPrecise(value: number): string {
+  return precisePercentFormat.format(value);
+}
+
 /** "2026-09-28" or an ISO date-time → "28.09.2026". */
 export function formatDate(value: string | null | undefined): string {
   if (!value) return "—";

@@ -14,6 +14,7 @@ import { formatDate, formatDateTime } from "@/lib/format";
 import { CorrectedValue } from "./CorrectedValue";
 import { CorrectionForm } from "./CorrectionForm";
 import { PdfViewer } from "./PdfViewer";
+import { IssueList } from "./IssueList";
 import { ResolveForm } from "./ResolveForm";
 
 export function RowPanel({
@@ -79,7 +80,7 @@ export function RowPanel({
     ["Değer", corrected("value")],
     ["Para birimi", row.currency],
     ["Ağırlık", corrected("weight")],
-    ["Ağırlık tabanı", `${WEIGHT_BASIS_LABELS[row.weight_basis] ?? row.weight_basis} (${row.weight_basis})`],
+    ["Ağırlık tabanı", WEIGHT_BASIS_LABELS[row.weight_basis] ?? row.weight_basis],
     ["Durum", <StatusBadge key="s" status={row.status} />],
   ];
 
@@ -98,13 +99,9 @@ export function RowPanel({
 
         {issues.length > 0 && (
           <Notice tone="warning" title={`${issues.length} sorun`}>
-            <ul className="list-disc space-y-1 pl-5">
-              {issues.map((issue, index) => (
-                <li key={index}>
-                  <code className="font-mono text-xs">{issue.code}</code>: {issue.message}
-                </li>
-              ))}
-            </ul>
+            <div className="mt-2">
+              <IssueList issues={issues} />
+            </div>
           </Notice>
         )}
 
