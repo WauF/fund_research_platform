@@ -11,7 +11,10 @@
    "value": "2825628856.93",
    "isin": null
   },
-  "rows_sha256": "a2452051baccfa7de091621cbcff83219a4da98b06d8b28c6802edd245fa4e5b",
+  "rows_sha256": "26528a0e64daa5967086c75fba82e27f12749a62f50988e9374b5f3904eaa5f3",
+  "issues": [
+   "weight_value_mismatch"
+  ],
   "field": null,
   "old_value": null,
   "new_value": null,
@@ -31,7 +34,10 @@
    "value": "40905654.47",
    "isin": null
   },
-  "rows_sha256": "de13ff9887f07e4b11047beae43838625c1e9bb3151fa1f9d7ec0d3e427f65ec",
+  "rows_sha256": "dd1a055869feb4e2d6351411450c6280936d3a4cefd053c180633d22678caacb",
+  "issues": [
+   "weight_value_mismatch"
+  ],
   "field": null,
   "old_value": null,
   "new_value": null,
@@ -46,7 +52,10 @@
   "prompt_version": "2026-11-30.1",
   "row_no": null,
   "row": null,
-  "rows_sha256": "b387a439f732e46ff53f70a23c04637710ec1c0f8ffb8a8f9eddbcbafe97da0c",
+  "rows_sha256": "f2037b0962ac2c5768130e26b5843ccb94f7c56f0fc6626b1bd8d9a08d168817",
+  "issues": [
+   "holdings_value_mismatch"
+  ],
   "field": null,
   "old_value": null,
   "new_value": null,
@@ -66,7 +75,10 @@
    "value": "130131282.1918",
    "isin": "TRT040729T14"
   },
-  "rows_sha256": "223ea71b079a82be09b7cc477c6f806eb2ddc20ad8e85e9e13ecea1065168505",
+  "rows_sha256": "b2aa5842a1f8315fc8d304e25e05cca3797169d5d62b563ded807ebf487bd78e",
+  "issues": [
+   "weight_value_mismatch"
+  ],
   "field": null,
   "old_value": null,
   "new_value": null,
@@ -86,7 +98,10 @@
    "value": "52056345.2055",
    "isin": null
   },
-  "rows_sha256": "223ea71b079a82be09b7cc477c6f806eb2ddc20ad8e85e9e13ecea1065168505",
+  "rows_sha256": "b2aa5842a1f8315fc8d304e25e05cca3797169d5d62b563ded807ebf487bd78e",
+  "issues": [
+   "weight_value_mismatch"
+  ],
   "field": null,
   "old_value": null,
   "new_value": null,
@@ -106,7 +121,10 @@
    "value": "700767.1233",
    "isin": null
   },
-  "rows_sha256": "223ea71b079a82be09b7cc477c6f806eb2ddc20ad8e85e9e13ecea1065168505",
+  "rows_sha256": "b2aa5842a1f8315fc8d304e25e05cca3797169d5d62b563ded807ebf487bd78e",
+  "issues": [
+   "weight_value_mismatch"
+  ],
   "field": null,
   "old_value": null,
   "new_value": null,
@@ -121,7 +139,10 @@
   "prompt_version": "2026-11-30.1",
   "row_no": null,
   "row": null,
-  "rows_sha256": "223ea71b079a82be09b7cc477c6f806eb2ddc20ad8e85e9e13ecea1065168505",
+  "rows_sha256": "b2aa5842a1f8315fc8d304e25e05cca3797169d5d62b563ded807ebf487bd78e",
+  "issues": [
+   "weights_mismatch"
+  ],
   "field": null,
   "old_value": null,
   "new_value": null,
@@ -141,7 +162,10 @@
    "value": "1831000",
    "isin": null
   },
-  "rows_sha256": "2be9cd0a86c3723fbd5e45d035334089b78bc07b850741acf693972b11a9b5f4",
+  "rows_sha256": "d77b3a4d9bf6b07456847d58857f83480dc6bd0e59e9298aa8a7a6d512a34144",
+  "issues": [
+   "fund_code_missing"
+  ],
   "field": null,
   "old_value": null,
   "new_value": null,
@@ -161,7 +185,10 @@
    "value": "3503792.4658",
    "isin": null
   },
-  "rows_sha256": "2be9cd0a86c3723fbd5e45d035334089b78bc07b850741acf693972b11a9b5f4",
+  "rows_sha256": "d77b3a4d9bf6b07456847d58857f83480dc6bd0e59e9298aa8a7a6d512a34144",
+  "issues": [
+   "weight_value_mismatch"
+  ],
   "field": null,
   "old_value": null,
   "new_value": null,
@@ -176,7 +203,10 @@
   "prompt_version": "2026-11-30.1",
   "row_no": null,
   "row": null,
-  "rows_sha256": "2be9cd0a86c3723fbd5e45d035334089b78bc07b850741acf693972b11a9b5f4",
+  "rows_sha256": "d77b3a4d9bf6b07456847d58857f83480dc6bd0e59e9298aa8a7a6d512a34144",
+  "issues": [
+   "weights_mismatch"
+  ],
   "field": null,
   "old_value": null,
   "new_value": null,
@@ -191,7 +221,10 @@
   "prompt_version": "2026-11-30.1",
   "row_no": null,
   "row": null,
-  "rows_sha256": "d9aef61023db30b09e5a1d0beee6ce3f51659dfe99cb6f8685f5f1a80356ee06",
+  "rows_sha256": "edbbd9dacc3fe8b62a9474106e0abadc144cdb51f5965c10c48e3ec2bcc13da9",
+  "issues": [
+   "extraction_error"
+  ],
   "field": null,
   "old_value": null,
   "new_value": null,
@@ -211,7 +244,10 @@
    "value": "10010136.99",
    "isin": "TRD190728116"
   },
-  "rows_sha256": "8ccd4fed5249382db3bc9c2ac821047143d896d3f8adc5e2977d8f6e88b21ece",
+  "rows_sha256": "6e347c4eee8da8a7a9c6778c957ca5a1a416d04d85cfca79c1880e6b0a542cc8",
+  "issues": [
+   "isin_check_digit"
+  ],
   "field": "isin",
   "old_value": "TRD190728116",
   "new_value": "TRD190728T16",
@@ -231,7 +267,8 @@
    "value": "60060723.29",
    "isin": "TRT131032113"
   },
-  "rows_sha256": "8ccd4fed5249382db3bc9c2ac821047143d896d3f8adc5e2977d8f6e88b21ece",
+  "rows_sha256": "6e347c4eee8da8a7a9c6778c957ca5a1a416d04d85cfca79c1880e6b0a542cc8",
+  "issues": [],
   "field": "isin",
   "old_value": "TRT131032113",
   "new_value": "TRT131032T13",
@@ -251,7 +288,10 @@
    "value": "5335330",
    "isin": "TRYNRPO00789"
   },
-  "rows_sha256": "8ccd4fed5249382db3bc9c2ac821047143d896d3f8adc5e2977d8f6e88b21ece",
+  "rows_sha256": "6e347c4eee8da8a7a9c6778c957ca5a1a416d04d85cfca79c1880e6b0a542cc8",
+  "issues": [
+   "fund_code_missing"
+  ],
   "field": null,
   "old_value": null,
   "new_value": null,
@@ -266,7 +306,11 @@
   "prompt_version": "2026-11-30.1",
   "row_no": null,
   "row": null,
-  "rows_sha256": "8ccd4fed5249382db3bc9c2ac821047143d896d3f8adc5e2977d8f6e88b21ece",
+  "rows_sha256": "6e347c4eee8da8a7a9c6778c957ca5a1a416d04d85cfca79c1880e6b0a542cc8",
+  "issues": [
+   "extraction_error",
+   "holdings_value_mismatch"
+  ],
   "field": null,
   "old_value": null,
   "new_value": null,
@@ -281,7 +325,11 @@
   "prompt_version": "2026-11-30.1",
   "row_no": null,
   "row": null,
-  "rows_sha256": "4ef458a1b903163feaacda04437c428919fd5df0f437c94aabdb68a31a9d6ba9",
+  "rows_sha256": "7473a49582b9905e5374ba077a550d8f0c89b52f5f81f342441fc8453d63b0f9",
+  "issues": [
+   "holdings_value_mismatch",
+   "weights_mismatch"
+  ],
   "field": null,
   "old_value": null,
   "new_value": null,

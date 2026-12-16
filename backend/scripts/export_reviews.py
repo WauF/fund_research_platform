@@ -8,11 +8,12 @@ everywhere: the PDF's sha256, the run's model and prompt version, and the row nu
 can still mean another extraction after the code changed, so a decision also says what it was made
 on, and an import must refuse it if that differs:
 - `row`: the row's quote, name, value and ISIN as extracted;
-- `rows_sha256`: every row's number, quote and value, for a decision on the report as a whole.
+- `rows_sha256`: every row with all that look-through uses (see rows_sha256);
+- `issues`: the open issues it answered. A run with others has something nobody has looked at.
 
-Decisions on a held-out report are left out until its labels are finished: every row of
-data/gold/<CODE>_2026-09.csv labelled, none still TASLAK. The person who labels it must not see our
-results. Run this again afterwards to add them.
+Decisions on a held-out report are left out until its labels are finished: no TASLAK row, and a
+second person's check of exactly this file in data/gold/kontrol.csv (a file can't tell by itself
+that no row is missing). The person who labels it must not see our results. Run this again then.
 Reads only; nothing in the database changes.
 """
 
@@ -43,17 +44,34 @@ def fund_codes(root: Path) -> dict[str, str]:
 
 
 def labelled(code: str, root: Path) -> bool:
-    """Is the report's gold file finished? An empty or half-checked one isn't."""
+    """Is the report's gold file finished, and checked by a second person as it is now?"""
     path = root / "data" / "gold" / f"{code}_2026-09.csv"
-    if not path.is_file():
+    checks = root / "data" / "gold" / "kontrol.csv"  # written by scripts.gold_spot_check
+    if not path.is_file() or not checks.is_file():
         return False
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    with open(checks, encoding="utf-8") as f:
+        checked = {(r["fund_code"], r["gold_sha256"]) for r in csv.DictReader(f)}
     gold = read_gold(path)
-    return bool(gold) and not any(row.draft for row in gold)
+    return (code, digest) in checked and bool(gold) and not any(row.draft for row in gold)
 
 
 def rows_sha256(run: ExtractionRun) -> str:
     """What the reviewer had in front of them, whatever the order or the number format."""
-    rows = sorted((h.row_no, h.quote, as_text(h.value)) for h in run.holdings)
+    rows = sorted(
+        [
+            h.row_no,
+            h.quote,
+            as_text(h.value),
+            as_text(h.weight),
+            str(h.weight_basis),
+            str(h.asset_type),
+            h.isin or "",
+            h.held_fund_code or "",
+            h.currency,
+        ]
+        for h in run.holdings
+    )
     return hashlib.sha256(json.dumps(rows, ensure_ascii=False).encode()).hexdigest()
 
 
@@ -90,6 +108,9 @@ def export(session: Session, root: Path = ROOT) -> tuple[list[dict[str, Any]], l
                 if row
                 else None,
                 "rows_sha256": rows_sha256(run),
+                "issues": sorted(
+                    i["code"] for i in run.issues if i.get("row_no") == correction.row_no
+                ),
                 "field": correction.field.value if correction.field else None,
                 "old_value": correction.old_value,
                 "new_value": correction.new_value,

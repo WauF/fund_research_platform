@@ -1,5 +1,6 @@
 """Review decisions leave the database keyed by PDF, model and row, not by this database's ids."""
 
+import hashlib
 import json
 from datetime import date
 from decimal import Decimal
@@ -56,6 +57,7 @@ def test_decisions_are_keyed_by_what_every_database_shares(session_factory, tmp_
         "value": "12.5",
         "isin": "TRT131032113",  # as extracted, not as corrected
     }
+    assert (fix["issues"], whole["issues"]) == ([], ["x"])
     assert fix["rows_sha256"] == whole["rows_sha256"] and len(fix["rows_sha256"]) == 64
     assert (fix["field"], fix["old_value"], fix["new_value"]) == ("isin", "TRT131032113", ISIN)
     assert (whole["row_no"], whole["row"], whole["field"]) == (None, None, None)
@@ -72,12 +74,26 @@ def test_a_held_out_report_is_held_back_until_its_labels_are_finished(session_fa
     finished = GOLD.read_text(encoding="utf-8")
     header = finished.splitlines(keepends=True)[0]
     half = finished.replace("portfolio,-", "portfolio,TASLAK", 1)
+
+    def check(text: str) -> None:
+        digest = hashlib.sha256(text.encode()).hexdigest()
+        lines = (
+            f"fund_code,gold_sha256,rows,checked_by,checked_on\nGPB,{digest},1,Ahmet,2026-12-28\n"
+        )
+        (root / "data/gold/kontrol.csv").write_text(lines, encoding="utf-8")
+
+    one_row = "".join(finished.splitlines(keepends=True)[:2])
     with session_factory() as session:
         _report(session, "GPB", "b" * 64)
         assert export(session, root) == ([], ["GPB", "GPB"])
-        for unfinished in (header, half):
+        check(finished)
+        for unfinished in (header, half, one_row):  # one_row: nothing says that rows are missing
             file.write_text(unfinished, encoding="utf-8")
             assert export(session, root) == ([], ["GPB", "GPB"])
+        check(half)
+        file.write_text(half, encoding="utf-8")
+        assert export(session, root) == ([], ["GPB", "GPB"])
+        check(finished)
         file.write_text(finished, encoding="utf-8")
         decisions, held = export(session, root)
     assert (len(decisions), held) == (2, [])
@@ -92,8 +108,11 @@ def test_another_extraction_of_the_same_report_has_another_fingerprint(session_f
         before = rows_sha256(run)
         run.holdings[0].value = Decimal("12.500")
         assert rows_sha256(run) == before  # the same number
+        run.holdings[0].weight = Decimal("0.25")
+        changed = rows_sha256(run)
+        assert changed != before
         run.holdings[0].quote = "başka satır"
-        assert rows_sha256(run) != before
+        assert rows_sha256(run) not in (before, changed)
 
 
 def test_the_committed_file_matches_the_corpus():
