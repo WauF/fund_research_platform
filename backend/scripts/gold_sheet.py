@@ -353,11 +353,28 @@ class _Pages:
                     return lines[hit], doubt
         return "", ""
 
-    def prints_isin(self, page: int, isin: str) -> bool:
-        """Anywhere on the page or the next one, also split into two words."""
-        text = " ".join(" ".join(lines) for lines in self.lines[page - 1 : page + 1]).upper()
-        words = set(text.split())
-        return isin in text or any(isin[:i] in words and isin[i:] in words for i in range(6, 12))
+    def isins_of(self, page: int, quote: str) -> set[str]:
+        """Every ISIN printed on a row's lines: from its quote to the next line with two amounts. A
+        split one counts whole ('TRMDLYWWWW' and 'W9' on a later line)."""
+        lines = self.lines[page - 1]
+        if quote not in lines:
+            return set()
+        start = lines.index(quote)
+        block = [lines[start].upper().split()]
+        for line in lines[start + 1 : start + 12]:
+            if len(re.findall(r"\d[.,]\d\d(?!\d)", line)) >= 2:
+                break
+            block.append(line.upper().split())
+        whole = {w for words in block for w in words if isin_check.is_valid(w)}
+        return whole or {
+            head + tail
+            for i, words in enumerate(block)
+            for head in words
+            if re.fullmatch(r"TR[A-Z0-9]{7,9}", head)
+            for later in block[i + 1 :]
+            for tail in later
+            if len(head + tail) == 12 and isin_check.is_valid(head + tail)
+        }
 
 
 def _page(raw, where: str, pages: int, errors: list[str]) -> int | None:
@@ -500,7 +517,7 @@ def _read_row(cells: dict, where: str, fmt: NumberFormat, pages: int, out: Label
         if len(errors) == before and row[key] is None:
             if key == "value":
                 errors.append(f"{where}: değer boş")
-            elif "basılı değil" not in note.casefold():
+            elif "oran basılı değil" not in " ".join(note.casefold().split()):
                 errors.append(f"{where}: oran boş; basılı değilse nota 'oran basılı değil' yazın")
     if row["weight"] is not None and abs(row["weight"]) > 1:
         errors.append(f"{where}: oran %100'den büyük")
@@ -535,13 +552,13 @@ def _read_summary(ws, fmt: NumberFormat, pages: int, out: Labels) -> tuple[dict,
 
 
 def _check_isin(where: str, row: dict, quote: str, pages: _Pages, warnings: list[str]) -> None:
-    """The ISIN against the PDF's own text: the row's line, then its page."""
-    on_line = {w for w in quote.upper().split() if isin_check.is_valid(w)}
-    if on_line and row["isin"] not in on_line:
+    """The ISIN against the row's own lines: on the page alone, two swapped ones look fine."""
+    printed = pages.isins_of(row["page"], quote) if quote else set()
+    if printed and row["isin"] not in printed:
         typed = row["isin"] or "boş"
-        warnings.append(f"{where}: ISIN {typed}, ama satırda {', '.join(sorted(on_line))} basılı")
-    elif row["isin"] and not on_line and not pages.prints_isin(row["page"], row["isin"]):
-        warnings.append(f"{where}: {row['isin']} bu sayfada bulunamadı; PDF'e yeniden bakın")
+        warnings.append(f"{where}: ISIN {typed}, ama satırda {', '.join(sorted(printed))} basılı")
+    elif row["isin"] and quote and not printed:
+        warnings.append(f"{where}: {row['isin']} bu satırda bulunamadı; PDF'e yeniden bakın")
 
 
 def _check_weight(where: str, row: dict, summary: dict, basis: str, warnings: list[str]) -> None:
@@ -562,7 +579,7 @@ def _check_weight(where: str, row: dict, summary: dict, basis: str, warnings: li
         basis == "portfolio"
         and len(share) == 2
         and abs(share["total_value"] - weight) < Decimal("0.00006")  # as printed, two decimals
-        and abs(share["portfolio_value"] - weight) > Decimal("0.0001")
+        and abs(share["portfolio_value"] - weight) > Decimal("0.00006")
     ):
         warnings.append(f"{where}: bu FTD oranı gibi duruyor; FPD sütunundakini yazın")
         return
