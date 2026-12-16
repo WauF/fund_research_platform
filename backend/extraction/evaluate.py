@@ -13,10 +13,11 @@ How rows are matched and scored:
   Each gold row is matched at most once, so repeated lots (Garanti) are counted one by one; among
   equal candidates the one with the right asset type and fund code is taken first.
   A wrong value or ISIN therefore counts twice: a row the extractor invented and a row it missed.
-- A matched row is correct if asset type and fund code also agree, and its quote is on the page it
-  names (bad_quotes): a row nobody can find in the report is not evidence. Precision = correct /
+- A matched row is correct if asset type and fund code also agree, and its quote shows it in the
+  report (bad_quotes): a row nobody can find there is not evidence. Precision = correct /
   predicted, recall = correct / gold, F1 their harmonic mean.
-- A fund code the report doesn't print is in the label because the labeller looked it up on KAP.
+- A fund code the report doesn't print is in the label because the labeller looked it up on KAP and
+  says so in the note ("kod KAP'tan").
   Extractors are told to leave it empty, so empty is accepted there and counted (unlinked_funds);
   a wrong code is still wrong.
 - Weight error is reported separately, in percentage points, over matched rows (target: at most
@@ -69,6 +70,7 @@ class Score:
     correct: int
     weight_errors_pp: list[Decimal] = field(default_factory=list)
     basis_mismatches: int = 0
+    weights_printed: int = 0  # gold rows with a ratio
     unlinked_funds: int = 0  # correct rows whose fund code is on KAP but not in the report
     mistakes: list[str] = field(default_factory=list)  # human-readable, for the review
     gold_verified: bool = True
@@ -96,6 +98,16 @@ class Score:
         return sum(errors, Decimal(0)) / len(errors) if errors else None
 
 
+def _from_kap(row: dict[str, str]) -> bool:
+    """Did the labeller say that the report doesn't print the fund code ("kod KAP'tan")?
+
+    Only that counts. A quote without the code proves nothing: it can be missing or wrapped.
+    """
+    note = (row.get("notes") or "").replace("’", "'").casefold()
+    printed = fund_code_in_quote(row["held_fund_code"], row["quote"])
+    return bool(row["held_fund_code"]) and "kod kap'tan" in note and not printed
+
+
 def read_gold(path: Path) -> list[GoldRow]:
     with open(path, encoding="utf-8") as f:
         return [
@@ -111,8 +123,7 @@ def read_gold(path: Path) -> list[GoldRow]:
                 asset_type=r["asset_type"],
                 held_fund_code=r["held_fund_code"] or None,
                 draft=(r.get("notes") or "").startswith(DRAFT_MARK),
-                fund_code_printed=not r["held_fund_code"]
-                or fund_code_in_quote(r["held_fund_code"], r["quote"]),
+                fund_code_printed=not _from_kap(r),
             )
             for r in csv.DictReader(f)
         ]
@@ -164,23 +175,49 @@ def _wrong_fields(h: Holding, g: GoldRow) -> list[str]:
 
 
 def score(
-    predicted: Sequence[Holding], gold: Sequence[GoldRow], bad_quotes: Set[int] = frozenset()
+    predicted: Sequence[Holding],
+    gold: Sequence[GoldRow],
+    bad_quotes: Set[int] = frozenset(),
+    dropped: int = 0,
 ) -> Score:
-    """bad_quotes: row numbers of predicted rows whose quote is not on the page they name."""
+    """bad_quotes: row numbers of predicted rows whose quote doesn't show the row in the report.
+    dropped: rows the extractor gave that could not even be read; they count as wrong ones."""
     unmatched: dict[tuple[str, Decimal], list[GoldRow]] = defaultdict(list)
     for g in gold:
         unmatched[_key(g.isin, g.value)].append(g)
 
-    result = Score(len(gold), len(predicted), 0, 0, gold_verified=not any(g.draft for g in gold))
-    for h in predicted:
-        same = [g for g in unmatched.get(_key(h.isin, h.value), []) if _same_instrument(h, g)]
-        if not same:
+    result = Score(
+        len(gold),
+        len(predicted) + dropped,
+        0,
+        0,
+        weights_printed=sum(g.weight is not None for g in gold),
+        gold_verified=bool(gold) and not any(g.draft for g in gold),
+    )
+
+    def candidates(h: Holding) -> list[GoldRow]:
+        return [g for g in unmatched.get(_key(h.isin, h.value), []) if _same_instrument(h, g)]
+
+    # Rows that are right in everything are matched first. Otherwise a wrong copy of a row could
+    # take its place in the gold, and the score would depend on the order of the rows.
+    pairs: dict[int, GoldRow] = {}
+    for i, h in enumerate(predicted):
+        if h.row_no in bad_quotes:
+            continue
+        if g := next((c for c in candidates(h) if not _wrong_fields(h, c)), None):
+            unmatched[_key(g.isin, g.value)].remove(g)
+            pairs[i] = g
+    for i, h in enumerate(predicted):
+        if i not in pairs and (left := candidates(h)):
+            g = next((c for c in left if not _wrong_fields(h, c)), left[0])
+            unmatched[_key(g.isin, g.value)].remove(g)
+            pairs[i] = g
+
+    for i, h in enumerate(predicted):
+        g = pairs.get(i)
+        if g is None:
             result.mistakes.append(f"row {h.row_no}: not in gold ({h.isin or h.name}, {h.value})")
             continue
-        # Prefer a candidate that agrees on everything, so the order of the gold rows can't turn
-        # a correct row into a wrong one.
-        g = next((c for c in same if not _wrong_fields(h, c)), same[0])
-        unmatched[_key(g.isin, g.value)].remove(g)
         result.matched += 1
         wrong = _wrong_fields(h, g)
         if h.row_no in bad_quotes:
@@ -196,6 +233,8 @@ def score(
             result.weight_errors_pp.append(abs(h.weight - g.weight) * 100)
         else:
             result.basis_mismatches += 1
+    if dropped:
+        result.mistakes.append(f"{dropped} row(s) given but not readable")
     for rows in unmatched.values():
         result.mistakes.extend(
             f"gold row {g.row_no}: missed ({g.isin or g.name}, {g.value})" for g in rows

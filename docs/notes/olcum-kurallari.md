@@ -10,7 +10,9 @@ held-out'u puanlamaz (`backend/scripts/final_evaluation.py`).
 ## 1. Ne zaman puanlanır
 Hepsi sağlanmadan held-out puanlanmaz:
 - bu dosya dondurulmuş;
-- dört etiket dosyası da var, `TASLAK` satırı yok ve ikinci kişi 5 rastgele satıra bakmış;
+- dört etiket dosyası da var, boş değil ve `TASLAK` satırı yok;
+- ikinci bir kişi her dosyada 5 rastgele satıra bakmış (`scripts.gold_spot_check`; satırları dosyanın
+  hash'i seçer, kayıt `data/gold/kontrol.csv`'de, dosya değişirse kontrol yenilenir);
 - kodda commit edilmemiş değişiklik yok.
 
 Prompt ve şablona özel kod, ilk puanlamadan sonra held-out sonucuna bakılarak **değiştirilmez**. Bir hata
@@ -38,12 +40,15 @@ Raporda açıkça yazılacak sınırlar:
 1. Etiketteki bir satırla eşleşir: aynı ISIN ve aynı değer (kuruşu kuruşuna). ISIN'siz satırda ayrıca
    para birimi ve araç kodu ya da ad da tutmalı.
 2. Tür ve fon kodu da doğrudur.
-3. Alıntısı, söylediği sayfada bulunur. Bulunamayan satır, sayıları doğru olsa da yanlış sayılır.
+3. Alıntısı söylediği sayfada bulunur ve satırın değerini gösterir. Yoksa satır, sayıları doğru olsa
+   da yanlış sayılır. (PDF metninin değeri sonraki sütuna yapıştırması alıntı hatası değildir.)
+
+Modelin verdiği ama koda çevrilemeyen satır da yanlış bir satır sayılır; sessizce düşmez.
 
 Yanlış değer ya da ISIN iki kez cezalandırılır: uydurulmuş bir satır ve kaçırılmış bir satır.
 
 **Raporda basılı olmayan fon kodu:** etiketleyen kodu KAP'tan bulur, prompt ise basılı olmayan kodu boş
-bıraktırır. Böyle satırda boş kod kabul edilir ve ayrıca sayılır (`unlinked_funds`), çünkü o fon
+bıraktırır. Etiketleyen nota `kod KAP'tan` yazdıysa (yalnız o zaman) boş kod kabul edilir ve ayrıca sayılır (`unlinked_funds`), çünkü o fon
 look-through'da açılmaz. Yanlış kod her durumda yanlıştır.
 
 ## 5. Başarısızlıklar nasıl sayılır
@@ -60,7 +65,8 @@ Hiçbir rapor sessizce atlanmaz.
   En düşük raporun F1'i de yazılır: büyük bir rapor küçüğün hatasını gizleyebilir.
 - **Ağırlık hatası:** eşleşen satırlarda, basılı orana göre yüzde puan; en büyük ve ortalama. Tek oranlı
   raporda etiket `unknown`'dır, basılı sayılar karşılaştırılır. FPD ile FTD karşılaştırılmaz, ayrı sayılır
-  (`basis_mismatches`). Oranı basılı olmayan satır bu ölçüme girmez. Kaç satırın karşılaştırıldığı yazılır.
+  (`basis_mismatches`); tek bir eşleşen satır bile karşılaştırılamadıysa ağırlık hedefi **ölçülemedi**
+  sayılır, tuttu sayılmaz. Oranı basılı olmayan satır bu ölçüme girmez. Kaç satırın karşılaştırıldığı yazılır.
 - **Alıntılar:** sayfasında bulunan alıntı sayısı.
 
 **Hedef:** held-out'ta `pipeline` için havuzlanmış F1 ≥ 0,95 ve en büyük ağırlık hatası ≤ 0,10 puan.
@@ -74,5 +80,6 @@ aynı raporlarda kaçını okuyabildiler (`Read` sütunu) ve okuduklarında ne k
 cd backend && uv run python -m scripts.final_evaluation held-out --llm live
 ```
 
-Sonuç `data/evaluation/` altına commit'in adıyla yazılır ve üzerine yazılmaz. İçinde commit, prompt sürümü,
+Her commit için **bir deneme** vardır: sonuç `data/evaluation/` altına commit'in adıyla yazılır, üzerine
+yazılmaz ve yarıda kesilen deneme de dosya bırakır. Held-out başka bir komutla puanlanmaz. İçinde commit, prompt sürümü,
 bu dosyanın, her etiketin, her PDF'in ve modelin ham cevabının sha256'sı vardır.

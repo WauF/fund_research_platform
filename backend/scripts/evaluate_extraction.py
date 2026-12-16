@@ -32,6 +32,7 @@ ROOT = Path(__file__).resolve().parents[2]
 GOLD = ROOT / "data" / "gold"
 RECORDED = ROOT / "backend" / "tests" / "recorded"
 RESULTS = ROOT / "backend" / "evaluations" / "results"
+HELD_OUT = ("GPB", "PGD", "PPI", "DSP")  # docs/notes/gold-set-rehberi.md
 
 
 @dataclass
@@ -124,6 +125,9 @@ def main() -> None:
     funds = args.funds or sorted(
         p.name.split("_")[0] for p in GOLD.glob("*_2026-09.csv") if "summary" not in p.name
     )
+    if held := sorted(set(funds) & set(HELD_OUT)):
+        print(f"{', '.join(held)}: held-out, only scripts.final_evaluation scores it")
+        funds = [f for f in funds if f not in HELD_OUT]
     results = []
     for code in funds:
         gold_path = GOLD / f"{code}_2026-09.csv"

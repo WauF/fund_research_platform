@@ -18,12 +18,14 @@ import os
 import pytest
 
 from extraction.evaluate import read_gold, score
-from scripts.evaluate_extraction import GOLD, RESULTS, as_dict, predicted
+from scripts.evaluate_extraction import GOLD, HELD_OUT, RESULTS, as_dict, predicted
 
 
 def checked_gold_funds() -> list[str]:
     funds = []
     for path in sorted(GOLD.glob("*_2026-09.csv")):
+        if path.name.split("_")[0] in HELD_OUT:
+            continue  # scored once, by scripts.final_evaluation, when the rules are frozen
         if "summary" not in path.name and all(not g.draft for g in read_gold(path)):
             funds.append(path.name.split("_")[0])
     return funds

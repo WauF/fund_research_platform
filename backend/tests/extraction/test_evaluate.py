@@ -5,6 +5,7 @@ number is known in advance. (The real gold drafts are not used: they were pre-fi
 baseline, so scoring against them would be circular.)
 """
 
+import csv
 from dataclasses import replace
 from decimal import Decimal
 
@@ -12,6 +13,7 @@ import pytest
 
 from extraction.baseline import parse_report
 from extraction.evaluate import GoldRow, read_gold, score
+from schemas.holding import AssetType
 from scripts.ingest_corpus import ROOT
 from tests.extraction.test_baseline import IRF_META, IRF_PAGES
 
@@ -195,3 +197,48 @@ def test_gold_files_know_which_codes_are_printed():
     gold = read_gold(ROOT / "data/gold/TPC_2026-09.csv")
     gmstr = next(g for g in gold if g.held_fund_code == "FGS")
     assert gmstr.fund_code_printed  # its ticker is, GMSTR
+
+
+# --- Astra's review -------------------------------------------------------------------------------
+
+
+def test_the_score_does_not_depend_on_the_order_of_the_rows(irf):
+    good, copy = irf[3], irf[3].model_copy(update={"row_no": 99})
+    for rows in ([good, copy], [copy, good]):
+        s = score(rows, gold_from([good]), bad_quotes={99})
+        assert (s.correct, s.predicted_rows) == (1, 2)
+    other_type = copy.model_copy(update={"asset_type": AssetType.EQUITY, "held_fund_code": None})
+    for rows in ([good, other_type], [other_type, good]):
+        assert score(rows, gold_from([good])).correct == 1
+
+
+def test_rows_that_could_not_be_read_cost_precision(irf):
+    s = score(irf, gold_from(irf), dropped=2)
+    assert (s.correct, s.predicted_rows, s.recall) == (23, 25, 1.0)
+    assert s.precision == 23 / 25
+
+
+def test_an_empty_gold_file_verifies_nothing(irf):
+    assert not score(irf, []).gold_verified
+
+
+@pytest.mark.parametrize(
+    ("quote", "note", "printed"),
+    [
+        ("BGP-AK PORTFÖY 1,00", "", True),
+        ("", "", True),  # no quote was found: that proves nothing
+        ("AK PORTFÖY 1,00", "etiketlendi (...): PDF'ten elle; kod KAP'tan", False),
+        ("AK PORTFÖY 1,00", "kod KAP’tan", False),  # Excel's curly apostrophe
+        ("BGP-AK PORTFÖY 1,00", "kod KAP'tan", True),  # it is printed after all
+    ],
+)
+def test_only_the_labeller_says_a_code_is_not_printed(tmp_path, quote, note, printed):
+    with open(ROOT / "data/gold/IRF_2026-09.csv", encoding="utf-8") as f:
+        fields = next(csv.DictReader(f))
+    fields |= {"held_fund_code": "BGP", "asset_type": "fund", "quote": quote, "notes": note}
+    path = tmp_path / "x.csv"
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=list(fields))
+        writer.writeheader()
+        writer.writerow(fields)
+    assert read_gold(path)[0].fund_code_printed is printed
