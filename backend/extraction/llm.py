@@ -15,6 +15,7 @@ are returned with every run so they can be stored (reproducibility, slide 9).
 from __future__ import annotations
 
 import json
+from collections.abc import Set
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Literal, Protocol
@@ -24,6 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from extraction import weights
 from extraction.baseline import ReportMeta
+from extraction.fund_codes import ETF_TICKERS
 from extraction.numbers import NumberFormat, parse_number, parse_percent
 from extraction.validation import Issue, ValidationResult, validate_report
 from schemas.holding import AssetType, Holding, ReportSummary, Status, WeightBasis
@@ -192,6 +194,11 @@ def convert(
                 # #19), keep the row and send the report to review. Unknown basis: not derived.
                 weight = _derived_weight(value, basis, summary)
                 errors.append(f"row {row_no} ({r.quote[:40]!r}): no weight, derived {weight}")
+            asset_type, held_fund_code = r.asset_type, r.held_fund_code or None
+            if r.instrument_code in ETF_TICKERS:
+                # The ticker says which fund it is, whatever section the report prints it in: SUA
+                # and USY have GMSTR under equities. raw_output keeps what the model answered.
+                asset_type, held_fund_code = AssetType.ETF, ETF_TICKERS[r.instrument_code]
             holdings.append(
                 Holding(
                     **scope,
@@ -199,10 +206,10 @@ def convert(
                     quote=r.quote,
                     row_no=row_no,
                     name=r.name,
-                    asset_type=r.asset_type,
+                    asset_type=asset_type,
                     isin=r.isin or None,
                     instrument_code=r.instrument_code or None,
-                    held_fund_code=r.held_fund_code or None,
+                    held_fund_code=held_fund_code,
                     value=value,
                     currency=r.currency,
                     weight=weight,
@@ -237,14 +244,26 @@ def extract_with_llm(
 
 
 def validate_extraction(
-    extraction: LLMExtraction, pages: list[str], known_isins: set[str] | None = None
+    extraction: LLMExtraction,
+    pages: list[str],
+    known_isins: set[str] | None = None,
+    *,
+    known_funds: Set[str] | None = None,
+    ocr: bool = False,
 ) -> ValidationResult:
     """validate_report, plus: any output the code could not convert sends the report to review.
 
     A dropped row can be too small to break the totals (NETGL is 0.29% of IRF), so the loss itself
     must be flagged.
     """
-    result = validate_report(extraction.holdings, extraction.summary, pages, known_isins)
+    result = validate_report(
+        extraction.holdings,
+        extraction.summary,
+        pages,
+        known_isins,
+        known_funds=known_funds,
+        ocr=ocr,
+    )
     if extraction.errors:
         result.issues.extend(Issue("extraction_error", e) for e in extraction.errors)
         review = {"status": Status.NEEDS_REVIEW}

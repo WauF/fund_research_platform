@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import itertools
 import re
+from collections.abc import Sequence
 
 _SHAPE = re.compile(r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
 # Characters OCR commonly confuses
@@ -53,6 +54,29 @@ def join_parts(*parts: str) -> str | None:
     """Join an ISIN split over lines; return it only if the result is valid."""
     s = normalize("".join(parts))
     return s if is_valid(s) else None
+
+
+_HEAD = re.compile(r"^[A-Z]{2}[A-Z0-9]{6,9}$")
+
+
+def find_in_lines(lines: Sequence[str]) -> set[str]:
+    """Every valid ISIN printed on a row's lines, also one split over two of them.
+
+    The second half is not always next to the first: PBI prints 'AK3 - AK PORTFÖY TL AK TRMAK3WWWW
+    24.224,00 ...' and 'W3' at the end of a later line. The two halves must be on different lines,
+    give 12 characters and pass the check digit.
+    """
+    words = [[w.strip("()*,;:") for w in line.split()] for line in lines]
+    found = {w for line in words for w in line if is_valid(w)}
+    for i, line in enumerate(words):
+        for head in filter(_HEAD.match, line):
+            for later in words[i + 1 :]:
+                found.update(
+                    head + tail
+                    for tail in later
+                    if len(head) + len(tail) == 12 and is_valid(head + tail)
+                )
+    return found
 
 
 def ocr_candidates(isin: str, max_swaps: int = 2) -> list[str]:

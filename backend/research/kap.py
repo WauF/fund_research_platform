@@ -234,6 +234,10 @@ class KapClient:
             self._directory = self._cached_directory() or self._fetch_directory()
         return self._directory
 
+    def known_codes(self) -> frozenset[str]:
+        """Every fund code KAP knows, with the few its list misses."""
+        return frozenset(self.directory()) | frozenset(EXTRA_FUND_IDS)
+
     def _cache_file(self) -> Path | None:
         return self.cache_dir / "fund_directory.json" if self.cache_dir else None
 

@@ -296,7 +296,10 @@ def _find_isin(row: _Row) -> str | None:
         tail = lines[i + 1].split()[-1] if lines[i + 1].split() else ""
         if _ISIN_HEAD.match(head) and (joined := isin_mod.join_parts(head, tail)):
             return joined
-    return None
+    # The halves can also sit in the middle of the lines (PBI: 'AK TRMAK3WWWW 24.224,00 ...').
+    # Two different results would be a guess; validation then reports the row.
+    found = isin_mod.find_in_lines(lines)
+    return found.pop() if len(found) == 1 else None
 
 
 _DATE_TOKEN = re.compile(r"^\d{2}/\d{2}/\d{2,4}$")

@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Sequence, Set
 from dataclasses import dataclass, field
 from decimal import Decimal
 
 from extraction import isin as isin_mod
 from extraction.fund_codes import ETF_TICKERS
+from extraction.identity import check_identity, printed_rows
 from extraction.numbers import parse_number
 from schemas.holding import FUND_LIKE, AssetType, Holding, ReportSummary, Status, WeightBasis
 
@@ -67,7 +68,7 @@ def quote_in_page(quote: str, page_text: str) -> bool:
 
 
 def _numbers_in(quote: str) -> set[Decimal]:
-    """Every number in the quote, read as tr (1.234,56) and as en (1,234.56), without its sign.
+    """Every number in the quote, read as tr (1.234,56) and as en (1,234.56), as signed there.
 
     Compared as numbers, not text: a value read back from the database (NUMERIC(24,6), so
     977400.000000) must still match the printed 977.400,00 (review on #19).
@@ -80,7 +81,7 @@ def _numbers_in(quote: str) -> set[Decimal]:
             except ValueError:
                 continue  # not a number in this format
             if number is not None:
-                found.add(abs(number))
+                found.add(number)
     return found
 
 
@@ -89,7 +90,12 @@ def value_in_quote(value: Decimal, quote: str) -> bool:
 
     x10 or /10 changes the number itself, so it is still caught.
     """
-    return abs(value) in _numbers_in(quote)
+    return abs(value) in {abs(n) for n in _numbers_in(quote)}
+
+
+def sign_in_quote(value: Decimal, quote: str) -> bool:
+    """Is the value printed with this sign? A short position turned long keeps its digits."""
+    return value in _numbers_in(quote)
 
 
 def fund_code_in_quote(code: str, quote: str) -> bool:
@@ -116,6 +122,8 @@ def _check_holding(h: Holding, pages: Sequence[str], known_isins: set[str] | Non
     # Only the quote counts, not name: name is the extractor's own reading.
     if not value_in_quote(h.value, h.quote):
         add("value_not_in_quote", f"value {h.value} is not printed in the quote")
+    elif not sign_in_quote(h.value, h.quote):
+        add("sign_mismatch", f"value {h.value} is printed with the other sign")
     if h.held_fund_code is not None and not fund_code_in_quote(h.held_fund_code, h.quote):
         add("fund_code_not_in_quote", f"{h.held_fund_code} does not appear in the quote")
 
@@ -269,18 +277,30 @@ def validate_report(
     summary: ReportSummary | None,
     pages: Sequence[str],
     known_isins: set[str] | None = None,
+    *,
+    known_funds: Set[str] | None = None,
+    ocr: bool = False,
 ) -> ValidationResult:
     """Validate one report's records.
 
     pages: the document text, one string per page (as the extractor saw it).
     known_isins: ISINs known from the corpus; enables the OCR-safe check.
+    known_funds: every fund code on KAP; a held fund that isn't one of them is flagged.
+    ocr: the pages were read by OCR, so a missing section heading proves nothing.
 
     A row-level issue marks that row needs_review. A report-level issue (totals) marks every row
     and the summary needs_review, because we cannot tell which row is wrong.
     """
     issues: list[Issue] = []
+    printed = printed_rows(holdings, pages)
     for h in holdings:
         issues.extend(_check_holding(h, pages, known_isins))
+        if h.row_no in printed:
+            found = check_identity(h, printed[h.row_no], headings=not ocr)
+            issues.extend(Issue(code, message, h.row_no) for code, message in found)
+        if known_funds is not None and h.held_fund_code not in {None, *known_funds}:
+            message = f"KAP lists no fund with the code {h.held_fund_code}"
+            issues.append(Issue("fund_code_unknown", message, h.row_no))
 
     if summary is None:
         issues.append(Issue("summary_missing", "no fund total value table: totals not checked"))
