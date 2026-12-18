@@ -233,8 +233,24 @@ toleransında eşleşip eşleşmediğini; `analytics.hhi` ise yoğunlaşmanın l
 sonrasını gösterir.
 Holding satırlarının FTD toplamı 1 değilse kalan pay iki fona özel satırla görünür tutulur:
 `(FTD − FPD) / FTD` için `Fon düzeyi diğer varlık ve yükümlülükler`, tablonun FPD'yi açıklamayan
-kısmı `FPD/FTD − Σw` için (mutlak değeri %0,05'in üstündeyse) `Tabloda açıklanmayan fark`. Bu
-satırlar HHI'ya girmez; HHI yalnız enstrümanlar üzerinden hesaplanır.
+kısmı `FPD/FTD − Σw` için (mutlak değeri %0,05'in üstündeyse) `Tabloda açıklanmayan fark`.
+
+**Metriklerin tek girdi kümesi (#61).** HHI (raporlanan ve etkin) ve overlap aynı satırlardan
+hesaplanır: kesin look-through ağırlıkları (tablodaki %0,05 kesme eşiği uygulanmaz), artık satırlar
+hariç, **nakit ve mevduat hariç**. Nakit ve mevduat para birimine göre tek düğümdür (`CASH:TRY`);
+bankalar ayrılmadığı için IRF'de tek başına etkin HHI'nin %90'ını oluşturuyor ve "yoğunlaşma arttı"
+sonucunu nakit havuzu belirliyordu. Payı `analytics.hhi.cash_direct` ve `cash_lookthrough` olarak
+ayrıca verilir. Raporu olmayan alt fon tek pozisyon sayılır. İki fonun ortak nakdi overlap değildir.
+
+**Kimlik.** Ters repo ve Takasbank para piyasası satırları teminatın ISIN'ini taşır ama tahvil
+değildir: `REPO:<ISIN ya da ad>` düğümüne gider, aynı ISIN'li tahvil pozisyonuyla birleşmez. ISIN
+basmayan bir rapordaki pay, işlem kodu başka bir satırda tek bir ISIN'le basılmışsa o ISIN'in
+düğümüne bağlanır; kod iki farklı ISIN'le basılmışsa tahmin edilmez, ad düğümünde kalır.
+
+**Kapsam.** `coverage_parts` mutlak ağırlığı dörde böler, toplamı 1'dir: `instruments` (tablodaki
+enstrümanlar, nakit dahil), `fund_level` (fon düzeyi kalemler), `unexplained` (açıklanmayan fark),
+`unresolved` (raporu olmayan ya da eşik altında kesilen alt fonlar). `coverage` bilinen paydır:
+`instruments + fund_level`. Açıklanmayan fark kapsanmış sayılmaz.
 
 Örnek cevap (`GET /documents/1/holdings`, kısaltılmış):
 

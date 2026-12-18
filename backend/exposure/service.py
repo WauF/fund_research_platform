@@ -11,7 +11,7 @@ import networkx as nx
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from exposure.graph import build_graph
+from exposure.graph import FUND_LEVEL, UNEXPLAINED, build_graph
 from schemas.holding import FUND_LIKE, Holding, ReportSummary, Status, WeightBasis
 from storage import corrections
 from storage.models import ExtractionRun, HoldingRow
@@ -122,8 +122,30 @@ def is_residual(graph: nx.DiGraph, key: str) -> bool:
 
 
 def instrument_weights(graph: nx.DiGraph, weights: dict[str, float]) -> dict[str, float]:
-    """Artık satırları çıkar: HHI gibi yoğunlaşma ölçüleri yalnız enstrümanları sayar."""
+    """Artık satırları çıkar: yalnız raporun tablosundaki enstrümanlar kalır."""
     return {key: weight for key, weight in weights.items() if not is_residual(graph, key)}
+
+
+def is_cash(key: str) -> bool:
+    """Nakit ve mevduat düğümü mü? Para birimine göre tek düğümde toplanırlar."""
+    return key.removeprefix("UNRESOLVED:").startswith("CASH:")
+
+
+def concentration_weights(graph: nx.DiGraph, weights: dict[str, float]) -> dict[str, float]:
+    """HHI ve overlap'in tek girdi kümesi (#61): enstrümanlar, nakit hariç, kesme eşiği yok.
+
+    - Artık satırlar (fon düzeyi kalemler, açıklanmayan fark) enstrüman değildir.
+    - Nakit ve mevduat para birimine göre tek düğümdür; bankalar ayrılmadığı için IRF'de tek
+      başına look-through HHI'nin %90'ını oluşturuyordu. Payı ayrıca raporlanır (cash_share).
+    - Raporu olmayan alt fon tek pozisyon sayılır; tablo gösterimi için kullanılan %0,05 kesme
+      eşiği burada uygulanmaz, ağırlıklar kesin look-through ağırlıklarıdır.
+    """
+    return {key: w for key, w in instrument_weights(graph, weights).items() if not is_cash(key)}
+
+
+def cash_share(weights: dict[str, float]) -> float:
+    """Nakit ve mevduat düğümlerinin toplam ağırlığı."""
+    return sum(weight for key, weight in weights.items() if is_cash(key))
 
 
 def _add_residual(
@@ -135,6 +157,7 @@ def _add_residual(
     asset_type: str | None,
     currency: str,
     weight: Decimal,
+    kind: str,
 ) -> None:
     graph.add_node(
         target,
@@ -144,7 +167,7 @@ def _add_residual(
         isin=None,
         currency=currency,
         unresolved=False,
-        residual=True,
+        residual=kind,
     )
     graph.add_edge(f"FUND:{code}", target, weight=float(weight))
 
@@ -174,6 +197,7 @@ def _add_fund_level_residuals(graph: nx.DiGraph, reports: dict[str, SelectedRepo
                 asset_type="other",
                 currency=summary.currency,
                 weight=fund_level,
+                kind=FUND_LEVEL,
             )
         rows_total = sum((holding.weight for holding in report.holdings), start=Decimal(0))
         unexplained = portfolio_share - rows_total
@@ -186,6 +210,7 @@ def _add_fund_level_residuals(graph: nx.DiGraph, reports: dict[str, SelectedRepo
                 asset_type=None,
                 currency=summary.currency,
                 weight=unexplained,
+                kind=UNEXPLAINED,
             )
 
 

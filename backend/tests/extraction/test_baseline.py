@@ -264,9 +264,10 @@ def test_foreign_collateral_value_is_tl_and_nominal_is_not_read_as_value(named):
 def test_money_market_lots_are_one_graph_leaf(named):
     graph = build_graph(named)
     leaves = {key for _, key in graph.out_edges("FUND:IRF")}
-    assert {"NAME:TPP", "NAME:BPP", "CASH:TRY", "CASH:USD", "CASH:CAD"} <= leaves
-    assert graph["FUND:IRF"]["NAME:TPP"]["weight"] == pytest.approx(0.0138)  # 0,86 + 0,52
-    assert not any(any(c.isdigit() for c in k) for k in leaves if k.startswith("NAME:"))
+    assert {"REPO:TPP", "REPO:BPP", "CASH:TRY", "CASH:USD", "CASH:CAD"} <= leaves  # #61
+    assert graph["FUND:IRF"]["REPO:TPP"]["weight"] == pytest.approx(0.0138)  # 0,86 + 0,52
+    named_keys = [k for k in leaves if k.startswith(("NAME:", "REPO:"))]
+    assert not any(any(c.isdigit() for c in k) for k in named_keys)
 
 
 # FTD weight (share of IRF's total value) of each sub-fund, as printed.

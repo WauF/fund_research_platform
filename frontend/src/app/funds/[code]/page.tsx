@@ -124,7 +124,15 @@ async function FundExposure({ params, searchParams }: Props) {
           <p className="text-xs text-zinc-500">Toplam</p>
           <p className="font-semibold tabular-nums">{formatPercent(exposure.total)}</p>
         </div>
-        <div className="sm:col-span-3" title="Açılabilen ağırlığın oranı">
+        <div
+          className="sm:col-span-3"
+          title={[
+            `Tablodaki enstrümanlar ${formatPercent(exposure.coverage_parts.instruments)}`,
+            `fon düzeyi kalemler ${formatPercent(exposure.coverage_parts.fund_level)}`,
+            `açıklanmayan fark ${formatPercent(exposure.coverage_parts.unexplained)}`,
+            `açılamayan alt fonlar ${formatPercent(exposure.coverage_parts.unresolved)}`,
+          ].join(", ")}
+        >
           <div className="flex items-baseline justify-between">
             <p className="text-xs text-zinc-500">Kapsama</p>
             <p className="font-semibold tabular-nums">{formatPercent(exposure.coverage)}</p>
@@ -132,6 +140,12 @@ async function FundExposure({ params, searchParams }: Props) {
           <div className="mt-1">
             <PercentBar value={exposure.coverage} tone="bg-emerald-500" />
           </div>
+          {(exposure.coverage_parts.unexplained > 0 || exposure.coverage_parts.unresolved > 0) && (
+            <p className="mt-1 text-xs text-zinc-500">
+              Bilinmeyen: açıklanmayan fark {formatPercent(exposure.coverage_parts.unexplained)}, açılamayan
+              alt fonlar {formatPercent(exposure.coverage_parts.unresolved)}
+            </p>
+          )}
         </div>
       </section>
 
@@ -254,13 +268,13 @@ function AnalyticsPanel({ analytics, overlap }: { analytics: ExposureAnalytics; 
           title={`Recursive toplam ${formatPercent(method.recursive_total)}, matris toplamı ${formatPercent(method.matrix_total)}`}
         />
         <Metric
-          label="Yoğunlaşma (HHI): raporlanan → etkin"
+          label="Yoğunlaşma (HHI, nakit hariç): raporlanan → etkin"
           value={`${hhiFormat.format(hhi.direct * 10_000)} → ${hhiFormat.format(hhi.lookthrough * 10_000)}`}
-          detail={concentration}
-          title="Herfindahl-Hirschman endeksi, 0–10.000 ölçeğinde. Yükseldikçe portföy daha az varlıkta yoğunlaşır."
+          detail={`${concentration} · nakit ve mevduat ${formatPercent(hhi.cash_direct)} → ${formatPercent(hhi.cash_lookthrough)}`}
+          title="Herfindahl-Hirschman endeksi, 0–10.000 ölçeğinde. Yükseldikçe portföy daha az varlıkta yoğunlaşır. Nakit ve mevduat tek kalem olduğu için hesaba girmez, payı ayrıca gösterilir; fon düzeyi kalemler ve açıklanmayan fark da girmez."
         />
         <Metric
-          label="Etkin pozisyon sayısı"
+          label="Etkin pozisyon sayısı (nakit hariç)"
           value={`${effective(hhi.direct)} → ${effective(hhi.lookthrough)}`}
           title="1 / HHI: portföyün eşit ağırlıklı kaç pozisyona denk olduğu"
         />
@@ -269,7 +283,7 @@ function AnalyticsPanel({ analytics, overlap }: { analytics: ExposureAnalytics; 
         <div className="border-t border-zinc-100 pt-3">
           <h3
             className="mb-2 font-semibold"
-            title="İki fonun etkin dağılımlarında ortak payların minimumlarının toplamı"
+            title="İki fonun etkin dağılımlarında ortak payların minimumlarının toplamı; nakit, fon düzeyi kalemler ve açıklanmayan fark hariç"
           >
             {overlap.fund_code} ile overlap: {formatPercent(overlap.score)}
           </h3>

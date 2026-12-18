@@ -197,11 +197,23 @@ def test_exposure_api_opens_subfund_and_returns_analytics(client, session) -> No
     assert [row["fund_code"] for row in body["inputs"]] == ["FA", "FB"]
     assert body["analytics"]["method_comparison"]["matches"] is True
     assert body["analytics"]["method_comparison"]["max_abs_difference"] <= 1e-9
+    # Nakit hariç (#61): doğrudan FB 0,4 + ASELSAN 0,4; etkin ASELSAN 0,6 + tahvil 0,2.
     assert body["analytics"]["hhi"] == pytest.approx(
-        {"direct": 0.36, "lookthrough": 0.44, "change": 0.08}
+        {
+            "direct": 0.5,
+            "lookthrough": 0.75**2 + 0.25**2,
+            "change": 0.125,
+            "cash_direct": 0.2,
+            "cash_lookthrough": 0.2,
+        }
+    )
+    assert body["coverage_parts"] == pytest.approx(
+        {"instruments": 1.0, "fund_level": 0.0, "unexplained": 0.0, "unresolved": 0.0}
     )
     assert body["overlap"]["fund_code"] == "FC"
-    assert body["overlap"]["score"] == pytest.approx(0.7)
+    # FC nakit hariç yalnız ASELSAN: min(0,75; 1,0). Ortak nakit örtüşme sayılmaz.
+    assert body["overlap"]["score"] == pytest.approx(0.75)
+    assert [item["key"] for item in body["overlap"]["shared"]] == ["ISIN:TRAASELS91H2"]
     assert body["graph"]["nodes"]
     assert body["graph"]["edges"]
 
@@ -405,6 +417,11 @@ def test_rows_below_portfolio_value_get_a_separate_unexplained_line(client, sess
     expected_hhi = 0.75**2 + 0.25**2
     assert body["analytics"]["hhi"]["direct"] == pytest.approx(expected_hhi)
     assert body["analytics"]["hhi"]["lookthrough"] == pytest.approx(expected_hhi)
+    # Açıklanmayan fark bilinmiyor: kapsam %100 değil %90 (#61).
+    assert body["coverage_parts"] == pytest.approx(
+        {"instruments": 0.8, "fund_level": 0.1, "unexplained": 0.1, "unresolved": 0.0}
+    )
+    assert body["coverage"] == pytest.approx(0.9)
 
 
 def test_rows_above_portfolio_value_show_a_negative_unexplained_line(client, session) -> None:

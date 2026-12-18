@@ -8417,7 +8417,7 @@
       "ISIN:TRETRGY00018": 0.008242676068,
       "ISIN:TRATUPRS91E8": 0.090251835599,
       "ISIN:TRAGUSGR91O3": 0.010359479388,
-      "NAME:TERS REPO": 0.063413508243,
+      "REPO:TERS REPO": 0.063413508243,
       "UNRESOLVED:FUND:GAL": 0.025208040742,
       "CASH:TRY": 0.003477523536
     },
@@ -8445,7 +8445,7 @@
         "weight": 0.087155
       },
       {
-        "key": "NAME:TERS REPO",
+        "key": "REPO:TERS REPO",
         "name": "TERS REPO",
         "weight": 0.063414
       },

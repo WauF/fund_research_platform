@@ -18,6 +18,10 @@ class HoldingAttributes(Protocol):
 type HoldingInput = Holding | Mapping[str, Any] | HoldingAttributes
 type ReviewRow = tuple[str, str, int]
 
+# Rapor özetinden türetilen artık yaprakların türleri (düğümün "residual" özniteliği).
+FUND_LEVEL = "fund_level"  # (FTD − FPD) / FTD: fon düzeyi kalemler; bilinen, holding değil
+UNEXPLAINED = "unexplained"  # FPD/FTD − Σw: tablonun açıklamadığı fark; bilinmeyen
+
 LOGGER = logging.getLogger(__name__)
 
 
@@ -29,18 +33,44 @@ def _validated(value: HoldingInput) -> Holding:
     return Holding.model_validate(value, from_attributes=not isinstance(value, Mapping))
 
 
-def node_key(value: HoldingInput) -> str:
-    """Bir holding satırını kurallı ve benzersiz düğüm anahtarına çevir."""
+def _ticker(code: str | None) -> str | None:
+    """Raporda basılan işlem kodunu karşılaştırılabilir yap: 'garan.e ' -> 'GARAN'."""
+    if not code:
+        return None
+    return code.strip().upper().removesuffix(".E") or None
+
+
+def equity_tickers(holdings: Sequence[Holding]) -> dict[str, str]:
+    """İşlem kodu -> ISIN; yalnızca ikisini birlikte basan pay satırlarından ve tek anlamlıysa."""
+    seen: dict[str, set[str]] = {}
+    for holding in holdings:
+        ticker = _ticker(holding.instrument_code)
+        if holding.asset_type is AssetType.EQUITY and holding.isin and ticker:
+            seen.setdefault(ticker, set()).add(holding.isin)
+    return {ticker: isins.pop() for ticker, isins in seen.items() if len(isins) == 1}
+
+
+def node_key(value: HoldingInput, tickers: Mapping[str, str] | None = None) -> str:
+    """Bir holding satırını kurallı ve benzersiz düğüm anahtarına çevir.
+
+    tickers: işlem kodu -> ISIN (bkz. equity_tickers). ISIN basmayan bir rapordaki pay, aynı kodu
+    ISIN'le basan başka bir satırla aynı düğüme bağlanır (#61: SUA'daki GARAN iki yaprak oluyordu).
+    """
     holding = _validated(value)  # Graf kimliği yalnız şemadan geçmiş kayıttan üretilir.
     if holding.asset_type in FUND_LIKE and holding.held_fund_code:  # Fon ve ETF kodla bağlanır.
         return f"FUND:{holding.held_fund_code}"
     if holding.asset_type in {AssetType.CASH, AssetType.DEPOSIT}:  # Nakdi para birimine göre topla.
         return f"CASH:{holding.currency}"
+    name = " ".join(holding.name.upper().split())  # Adsız kimlikte boşluk ve harfi normalize et.
+    if holding.asset_type is AssetType.REPO:
+        # Repo satırı teminatın ISIN'ini taşır, ama varlık tahvil değil kısa vadeli borç vermedir:
+        # tahvil düğümüyle birleşirse gecelik borç tahvilin riskini alır (#61).
+        return f"REPO:{holding.isin or name}"
     if holding.isin:  # ISIN bulunan varlık değişmeyen uluslararası kimliği kullanır.
         return f"ISIN:{holding.isin}"
-    name = " ".join(
-        holding.name.upper().split()
-    )  # Adsız kimlikte boşlukları ve harfi normalize et.
+    ticker = _ticker(holding.instrument_code)
+    if holding.asset_type is AssetType.EQUITY and tickers and ticker in tickers:
+        return f"ISIN:{tickers[ticker]}"
     return f"NAME:{name}"
 
 
@@ -48,6 +78,8 @@ def _node_label(holding: Holding, target: str) -> str:
     """Birleşen düğümlere tek bir satırı sahiplenmeyen, kararlı bir etiket ver."""
     if target.startswith("CASH:"):
         return f"Nakit ve mevduat ({holding.currency})"
+    if target.startswith("REPO:"):
+        return f"Repo ({holding.isin or holding.name})"
     if holding.asset_type is AssetType.BOND and holding.isin:
         return holding.isin
     return holding.name
@@ -99,9 +131,10 @@ def build_graph(holdings: Sequence[HoldingInput]) -> nx.DiGraph:
     graph.graph["weight_basis_warning"] = basis_warning
     graph.graph["review_rows"] = review_rows
     graph.graph["review_warning"] = review_warning
+    tickers = equity_tickers(validated)
     for holding in validated:
         source = f"FUND:{holding.fund_code}"  # Raporu yayımlayan fon kaynak düğümdür.
-        target = node_key(holding)  # Hedef anahtarı ortak kimlik kuralıyla belirlenir.
+        target = node_key(holding, tickers)  # Hedef anahtarı ortak kimlik kuralıyla belirlenir.
         period_end = holding.period_end.isoformat()  # Fon tarihi rapor döneminin bitişidir.
         is_linked_fund = holding.asset_type in FUND_LIKE and holding.held_fund_code is not None
         target_kind = "fund" if is_linked_fund else "leaf"  # Bağlı ETF de alt fon gibi açılır.

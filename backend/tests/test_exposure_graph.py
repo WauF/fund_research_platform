@@ -306,3 +306,55 @@ def test_build_graph_marks_unknown_weight_basis_not_ready(
     assert graph.graph["lookthrough_ready"] is False
     assert graph.graph["weight_basis_warning"] is not None
     assert "bilinmeyen" in caplog.text
+
+
+def test_reverse_repo_does_not_merge_with_the_bond_it_is_collateralised_by():
+    """Repo satırı teminatın ISIN'ini taşır; gecelik borç tahvilin riskini almamalı (#61)."""
+    bond = make_holding(row_no=1, name="TC HAZİNE", asset_type=AssetType.BOND, isin="TRT061228T16")
+    repo = make_holding(row_no=2, name="TERS REPO", asset_type=AssetType.REPO, isin="TRT061228T16")
+    unnamed = make_holding(row_no=3, name="Ters  repo", asset_type=AssetType.REPO, isin=None)
+
+    graph = build_graph([bond, repo, unnamed])
+
+    assert node_key(bond) == "ISIN:TRT061228T16"
+    assert node_key(repo) == "REPO:TRT061228T16"
+    assert node_key(unnamed) == "REPO:TERS REPO"
+    assert graph["FUND:FA"]["ISIN:TRT061228T16"]["weight"] == pytest.approx(0.1)
+    assert graph["FUND:FA"]["REPO:TRT061228T16"]["weight"] == pytest.approx(0.1)
+    assert graph.nodes["REPO:TRT061228T16"]["label"] == "Repo (TRT061228T16)"
+
+
+def test_a_share_printed_without_isin_joins_the_row_that_prints_its_ticker_and_isin():
+    """SUA ISIN basmıyor; aynı kod başka bir raporda ISIN'le basılıysa tek yaprak (#61)."""
+    with_isin = make_holding(fund_code="FA", instrument_code="GARAN", isin="TRAGARAN91N1")
+    without = make_holding(
+        fund_code="FB", name="GARANTİ BANKASI", instrument_code="garan.e", isin=None
+    )
+
+    graph = build_graph([with_isin, without])
+
+    assert set(graph.successors("FUND:FB")) == {"ISIN:TRAGARAN91N1"}
+    assert node_key(without) == "NAME:GARANTİ BANKASI"  # eşleme olmadan ad kalır
+
+
+def test_a_ticker_printed_with_two_isins_is_not_guessed():
+    first = make_holding(row_no=1, instrument_code="XYZ", isin="TRAASELS91H2")
+    second = make_holding(row_no=2, instrument_code="XYZ", isin="TRAGARAN91N1")
+    bare = make_holding(fund_code="FB", name="XYZ AŞ", instrument_code="XYZ", isin=None)
+
+    graph = build_graph([first, second, bare])
+
+    assert set(graph.successors("FUND:FB")) == {"NAME:XYZ AŞ"}
+
+
+def test_only_shares_are_matched_by_ticker():
+    share = make_holding(instrument_code="GMSTR", isin="TRAASELS91H2")
+    bond = make_holding(
+        fund_code="FB",
+        name="GMSTR BONO",
+        asset_type=AssetType.BOND,
+        instrument_code="GMSTR",
+        isin=None,
+    )
+
+    assert set(build_graph([share, bond]).successors("FUND:FB")) == {"NAME:GMSTR BONO"}

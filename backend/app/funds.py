@@ -19,8 +19,9 @@ from exposure.service import (
     ExposureGraphInput,
     ExposureNotFoundError,
     build_fund_graph,
+    cash_share,
+    concentration_weights,
     fund_has_reports,
-    instrument_weights,
 )
 from schemas.holding import AssetType, WeightBasis
 from storage.db import get_session
@@ -98,9 +99,22 @@ class MethodComparisonOut(BaseModel):
 
 
 class HhiOut(BaseModel):
+    """Nakit hariç enstrümanlar üzerinden HHI; nakdin payı ayrıca (#61)."""
+
     direct: float
     lookthrough: float
     change: float
+    cash_direct: float
+    cash_lookthrough: float
+
+
+class CoverageParts(BaseModel):
+    """Mutlak ağırlığın parçaları; toplamları 1. ``coverage`` = instruments + fund_level."""
+
+    instruments: float
+    fund_level: float
+    unexplained: float
+    unresolved: float
 
 
 class ExposureAnalytics(BaseModel):
@@ -129,6 +143,7 @@ class ExposureResponse(BaseModel):
     inputs: list[ExposureInput]
     total: float
     coverage: float
+    coverage_parts: CoverageParts
     max_date_gap_days: int | None
     exposures: list[ExposureOut]
     unresolved: list[UnresolvedFund]
@@ -225,11 +240,12 @@ def _inputs(inputs: ExposureGraphInput, root_code: str) -> list[ExposureInput]:
 
 def _analytics(inputs: ExposureGraphInput, root: str) -> tuple[ExposureAnalytics, dict[str, float]]:
     comparison = compare_methods(inputs.graph, root)
-    # Artık satırlar (fon düzeyi kalemler, açıklanmayan fark) yoğunlaşma değildir; HHI dışında.
-    direct_hhi = herfindahl_hirschman(
-        instrument_weights(inputs.graph, direct_exposures(inputs.graph, root))
+    # Yoğunlaşma iki tarafta da aynı satır kümesinden: bkz. concentration_weights.
+    direct = direct_exposures(inputs.graph, root)
+    direct_hhi = herfindahl_hirschman(concentration_weights(inputs.graph, direct))
+    lookthrough_hhi = herfindahl_hirschman(
+        concentration_weights(inputs.graph, comparison.recursive)
     )
-    lookthrough_hhi = herfindahl_hirschman(instrument_weights(inputs.graph, comparison.recursive))
     return (
         ExposureAnalytics(
             method_comparison=MethodComparisonOut(
@@ -243,6 +259,8 @@ def _analytics(inputs: ExposureGraphInput, root: str) -> tuple[ExposureAnalytics
                 direct=direct_hhi,
                 lookthrough=lookthrough_hhi,
                 change=lookthrough_hhi - direct_hhi,
+                cash_direct=cash_share(direct),
+                cash_lookthrough=cash_share(comparison.recursive),
             ),
         ),
         comparison.recursive,
@@ -257,7 +275,10 @@ def _overlap(
 ) -> FundOverlapOut:
     second_root = f"FUND:{second_code}"
     second_exact = compare_methods(second_inputs.graph, second_root).recursive
-    overlap = fund_overlap(first_exact, second_exact)
+    overlap = fund_overlap(
+        concentration_weights(first_inputs.graph, first_exact),
+        concentration_weights(second_inputs.graph, second_exact),
+    )
     shared = [
         SharedPosition(
             key=key,
@@ -330,6 +351,7 @@ def get_fund_exposure(
         inputs=_inputs(inputs, fund_code),
         total=result.total,
         coverage=result.coverage,
+        coverage_parts=CoverageParts(**result.coverage_parts),
         max_date_gap_days=result.max_date_gap_days,
         exposures=_exposures(inputs, result),
         unresolved=_unresolved(result),

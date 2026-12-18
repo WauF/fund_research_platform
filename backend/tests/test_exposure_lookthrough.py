@@ -122,7 +122,7 @@ def test_gtm_gal_real_data_matches_expected() -> None:
     assert result.reference_date == "2026-09-30"
     assert result.max_date_gap_days == 0
 
-    for leaf in ("NAME:TERS REPO", "CASH:TRY"):
+    for leaf in ("REPO:TERS REPO", "CASH:TRY"):
         contributions = {tuple(path): weight for path, weight in result.contributions[leaf]}
         detail = expected["both_paths_detail"][leaf]
         assert contributions[("FUND:GTM", leaf)] == pytest.approx(detail["direct_in_gtm"])
