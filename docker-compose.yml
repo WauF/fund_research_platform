@@ -85,6 +85,14 @@ services:
       POSTGRES_HOST: postgres
       POSTGRES_PORT: "5432"
       S3_ENDPOINT_URL: http://seaweedfs:8333
+    # Research from the screen (#88, #90) reads what scripts.research_fund reads in a terminal:
+    # the corpus list and its PDFs (not downloaded again), the recorded LLM answers, and a cache
+    # for KAP's answers. The repo's files are read-only; the cache is a volume.
+    volumes:
+      - ./data/corpus.csv:/data/corpus.csv:ro
+      - ./data/raw:/data/raw:ro
+      - ./backend/tests/recorded:/backend/tests/recorded:ro
+      - research_cache:/data/kap_cache
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -133,3 +141,4 @@ services:
 volumes:
   pgdata:
   seaweedfsdata:
+  research_cache:

@@ -735,6 +735,184 @@
         }
       }
     },
+    "/funds/{fund_code}/research": {
+      "post": {
+        "tags": [
+          "research"
+        ],
+        "summary": "Start Research",
+        "description": "Start researching a fund: find its report on KAP, extract it and follow its sub-funds.",
+        "operationId": "start_research_funds__fund_code__research_post",
+        "parameters": [
+          {
+            "name": "fund_code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z0-9]{2,6}$",
+              "title": "Fund Code"
+            }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Research the root report closest to this date (default: the newest)",
+              "title": "As Of"
+            },
+            "description": "Research the root report closest to this date (default: the newest)"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResearchJobOut"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "The same research is already queued or running"
+          },
+          "409": {
+            "description": "Another research is queued or running"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/research/{job_id}": {
+      "get": {
+        "tags": [
+          "research"
+        ],
+        "summary": "Get Research",
+        "operationId": "get_research_research__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResearchJobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/research": {
+      "get": {
+        "tags": [
+          "research"
+        ],
+        "summary": "List Research",
+        "description": "The latest researches, newest first; only one fund's with fund_code.",
+        "operationId": "list_research_research_get",
+        "parameters": [
+          {
+            "name": "fund_code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Z0-9]{2,6}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fund Code"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ResearchJobOut"
+                  },
+                  "title": "Response List Research Research Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -1682,6 +1860,17 @@
         ],
         "title": "IssueOut"
       },
+      "JobState": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "running",
+          "done",
+          "failed"
+        ],
+        "title": "JobState",
+        "description": "Where a research job is (#88). Only one is queued or running at a time."
+      },
       "MethodComparisonOut": {
         "properties": {
           "matches": {
@@ -1714,6 +1903,19 @@
           "matrix_total"
         ],
         "title": "MethodComparisonOut"
+      },
+      "Outcome": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "needs_review",
+          "needs_llm",
+          "needs_ocr",
+          "no_report",
+          "failed",
+          "not_fetched"
+        ],
+        "title": "Outcome"
       },
       "ReportKind": {
         "type": "string",
@@ -1822,6 +2024,277 @@
         ],
         "title": "ReportSummary",
         "description": "Fund total value table (section IV). The total tolerance check relies on these.\n\nSome reports print liabilities as a positive number (Garanti, Ziraat); here they are always\nzero or negative. Fixing the sign is the parser's job."
+      },
+      "ResearchJobOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "fund_code": {
+            "type": "string",
+            "title": "Fund Code"
+          },
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "state": {
+            "$ref": "#/components/schemas/JobState"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "progress": {
+            "items": {
+              "$ref": "#/components/schemas/ResearchProgress"
+            },
+            "type": "array",
+            "title": "Progress"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResearchResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "fund_code",
+          "as_of",
+          "state",
+          "created_at",
+          "started_at",
+          "finished_at",
+          "error",
+          "progress",
+          "result"
+        ],
+        "title": "ResearchJobOut"
+      },
+      "ResearchProgress": {
+        "properties": {
+          "fund_code": {
+            "type": "string",
+            "title": "Fund Code"
+          },
+          "stage": {
+            "type": "string",
+            "title": "Stage"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fund_code",
+          "stage",
+          "at"
+        ],
+        "title": "ResearchProgress"
+      },
+      "ResearchResult": {
+        "properties": {
+          "reference_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Date"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/ResearchStep"
+            },
+            "type": "array",
+            "title": "Steps"
+          },
+          "below_cutoff": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Below Cutoff"
+          },
+          "refused": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refused"
+          },
+          "requests": {
+            "type": "integer",
+            "title": "Requests"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reference_date",
+          "steps",
+          "below_cutoff",
+          "refused",
+          "requests"
+        ],
+        "title": "ResearchResult"
+      },
+      "ResearchStep": {
+        "properties": {
+          "fund_code": {
+            "type": "string",
+            "title": "Fund Code"
+          },
+          "weight": {
+            "type": "number",
+            "title": "Weight"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/Outcome"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "kap_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kap Url"
+          },
+          "document_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id"
+          },
+          "extraction_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extraction Run Id"
+          },
+          "new": {
+            "type": "boolean",
+            "title": "New"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fund_code",
+          "weight",
+          "outcome",
+          "detail",
+          "period_end",
+          "published_at",
+          "kap_url",
+          "document_id",
+          "extraction_run_id",
+          "new"
+        ],
+        "title": "ResearchStep",
+        "description": "What happened to one fund of the tree (research.chain.Step)."
       },
       "ReviewInput": {
         "properties": {

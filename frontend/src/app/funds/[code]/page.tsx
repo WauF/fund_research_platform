@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { ExposureExplorer } from "@/components/exposure/ExposureExplorer";
+import { ResearchForm } from "@/components/research/ResearchForm";
 import { DataError, Notice } from "@/components/Notice";
 import { PercentBar } from "@/components/PercentBar";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -53,9 +54,13 @@ async function FundExposure({ params, searchParams }: Props) {
       <div className="space-y-4">
         {back}
         {result.reason === "not_found" ? (
-          <Notice tone="warning" title="Bu fon için maruziyet verisi yok">
-            Fon kodu: <span className="font-mono font-semibold">{code}</span>
-          </Notice>
+          <>
+            <Notice tone="warning" title="Bu fon için maruziyet verisi yok">
+              <span className="font-mono font-semibold">{code}</span> için incelenmiş ya da sorunsuz bir rapor yok.
+              KAP&apos;tan araştırmak raporu bulur, çıkarır ve alt fonlarına iner.
+            </Notice>
+            <ResearchForm defaultCode={code} />
+          </>
         ) : (
           <DataError what="Maruziyet" message={result.message} />
         )}

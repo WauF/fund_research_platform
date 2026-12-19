@@ -1,6 +1,7 @@
 """Runtime settings, read from environment variables (and backend/../.env when run locally)."""
 
 from functools import cache
+from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
@@ -28,6 +29,12 @@ class Settings(BaseSettings):
     # release, sha-<commit> for a build of main, "dev" for a local build. Not APP_VERSION: that one
     # is in .env, which compose passes to the container and would hide the image's own version.
     build_version: str = "dev"
+
+    # Research from the screen (#88). KAP's answers are cached here (the same folder as
+    # scripts.research_fund: data/kap_cache, /data/kap_cache in the image), with the LLM run log.
+    research_cache_dir: Path = Path(__file__).resolve().parents[2] / "data" / "kap_cache"
+    # Seconds between KAP requests; decision 0015 allows no less than 1.
+    research_delay: float = 3.0
 
     @property
     def database_url(self) -> URL:

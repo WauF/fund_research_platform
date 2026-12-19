@@ -132,6 +132,7 @@ def research_fund(
     known_files: Mapping[str, KnownFile] | None = None,
     progress: Progress = lambda fund_code, stage: None,
     llm_log: Path | None = None,
+    on_step: Callable[[Step], None] = lambda step: None,
 ) -> Research:
     """Fetch and extract `root` and every sub-fund that matters. See the module docstring.
 
@@ -140,6 +141,8 @@ def research_fund(
     vouches that path has that content (scripts.research_fund checks the SHA-256).
     llm_log: a file that gets one JSON line per report sent to the live LLM, failures too: model,
     requests, seconds, tokens, rows and errors.
+    on_step: called with each fund's step as soon as it is done, heaviest fund first, so a screen
+    can fill the tree in while the research runs (#89).
     """
     root = root.strip().upper()
     result = Research(root)
@@ -167,6 +170,7 @@ def research_fund(
         done.add(code)
         if result.refused:
             result.steps.append(Step(code, weights[code], Outcome.NOT_FETCHED, result.refused))
+            on_step(result.steps[-1])
             continue
         step, shares = _research_one(ctx, code, weights[code], reference)
         if code != root and step.outcome not in (Outcome.OK, Outcome.NOT_FETCHED):
@@ -176,6 +180,7 @@ def research_fund(
             for child, share in _fallback_shares(ctx.session, code, reference).items():
                 shares[child] = max(share, shares.get(child, 0.0))
         result.steps.append(step)
+        on_step(step)
         if step.outcome is Outcome.NOT_FETCHED:
             result.refused = step.detail
         if code == root:

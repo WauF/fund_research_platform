@@ -24,6 +24,8 @@ import {
   type HoldingsOut,
   type HoldingsQuery,
   type PdfFile,
+  type ResearchJob,
+  type ResearchStep,
   type Result,
   type ReviewInput,
   type RunOut,
@@ -217,4 +219,76 @@ export async function getExposure(
   const exposure = exposures[fundCode];
   if (!exposure) return notFound(`no exposure for fund ${fundCode}`);
   return ok(options.includeGraph ? exposure : { ...exposure, graph: null });
+}
+
+// --- research (#89): a finished job at once, built from the exposure mock ---
+
+const researchJobs: ResearchJob[] = [];
+
+function mockSteps(fundCode: string): { referenceDate: string | null; steps: ResearchStep[] } {
+  const exposure = exposures[fundCode];
+  if (!exposure) {
+    const none: ResearchStep = {
+      fund_code: fundCode, weight: 1, outcome: "no_report", detail: "mock verisinde bu fon yok",
+      period_end: null, published_at: null, kap_url: null, document_id: null,
+      extraction_run_id: null, new: false,
+    };
+    return { referenceDate: null, steps: [none] };
+  }
+  const direct = new Map(
+    (exposure.graph?.edges ?? [])
+      .filter((edge) => edge.source === `FUND:${fundCode}`)
+      .map((edge) => [edge.target.replace(/^FUND:/, ""), edge.weight]),
+  );
+  const opened: ResearchStep[] = exposure.inputs
+    .filter((input) => input.period_end)
+    .map((input) => ({
+      fund_code: input.fund_code,
+      weight: input.fund_code === fundCode ? 1 : Math.abs(direct.get(input.fund_code) ?? 0),
+      outcome: "ok",
+      detail: "",
+      period_end: input.period_end,
+      published_at: null,
+      kap_url: null,
+      document_id: input.document_id,
+      extraction_run_id: input.extraction_run_id,
+      new: false,
+    }));
+  const missing: ResearchStep[] = exposure.unresolved
+    .filter((fund) => fund.reason === "no_report")
+    .map((fund) => ({
+      fund_code: fund.fund_code, weight: Math.abs(fund.weight), outcome: "no_report",
+      detail: "mock: raporu yok", period_end: null, published_at: null, kap_url: null,
+      document_id: null, extraction_run_id: null, new: false,
+    }));
+  return { referenceDate: exposure.reference_date, steps: [...opened, ...missing] };
+}
+
+export async function startResearch(fundCode: string, asOf?: string): Promise<Result<ResearchJob>> {
+  const now = new Date().toISOString();
+  const { referenceDate, steps } = mockSteps(fundCode);
+  const job: ResearchJob = {
+    id: researchJobs.length + 1,
+    fund_code: fundCode,
+    as_of: asOf ?? null,
+    state: "done",
+    created_at: now,
+    started_at: now,
+    finished_at: now,
+    error: null,
+    progress: steps.map((step) => ({ fund_code: step.fund_code, stage: "listing", at: now })),
+    result: { reference_date: referenceDate, steps, below_cutoff: {}, refused: null, requests: 0 },
+  };
+  researchJobs.push(job);
+  return ok(job);
+}
+
+export async function getResearch(jobId: number): Promise<Result<ResearchJob>> {
+  const job = researchJobs.find((item) => item.id === jobId);
+  return job ? ok(job) : notFound(`research ${jobId} not found`);
+}
+
+export async function listResearch(fundCode?: string, limit = 10): Promise<Result<ResearchJob[]>> {
+  const jobs = researchJobs.filter((job) => !fundCode || job.fund_code === fundCode);
+  return ok(jobs.slice(-limit).reverse());
 }
