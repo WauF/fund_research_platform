@@ -10,6 +10,7 @@ from returns import evds
 from returns.evds import EvdsClient, EvdsError
 from returns.leaves import MARKET
 from returns.snapshot import SnapshotError, load, save
+from returns.weekly import fridays
 from scripts import fetch_returns
 
 KEY = "test-key"
@@ -84,6 +85,11 @@ def test_requests_are_spaced():
         b'{"items": [{"Tarih": "01-12-2026", "B": "1"}]}',  # another series
         b'{"items": [{"Tarih": "2026-12", "A": "1"}]}',
         b'{"items": [{"Tarih": "01-12-2026", "A": "NaN"}]}',
+        b'{"items": [{"Tarih": "01-12-2026", "A": true}]}',
+        b'{"items": [{"Tarih": "01-12-2026", "A": "1"}, null]}',
+        b'{"items": [{"Tarih": "01-12-2026", "A": "1"}, {"Tarih": "02-12-2026", "B": "1"}]}',
+        b'{"items": [{"Tarih": "01-12-2026", "A": "1"}, {"Tarih": "01-12-2026", "A": "2"}]}',
+        b'{"items": [{"Tarih": "01-12-2023", "A": "1"}]}',  # a day we didn't ask for
     ],
 )
 def test_bad_answers_are_errors(answer):
@@ -162,3 +168,25 @@ def test_evds_is_asked_once_a_day(monkeypatch, capsys):
     monkeypatch.setattr(fetch_returns, "EvdsClient", lambda key: pytest.fail("asked again"))
     assert fetch_returns.main([]) == 1
     assert "--again" in capsys.readouterr().err
+
+
+def test_a_download_without_bond_values_is_not_kept():
+    fake = FakeEvds()
+
+    def empty_bonds(path, key):
+        return (
+            b'{"items": []}'
+            if path.startswith("series=TP.TR") and ".MT" not in path
+            else fake(path, key)
+        )
+
+    with pytest.raises(EvdsError, match="no values for 2 of 2 bonds"):
+        fetch_returns.download(client(empty_bonds), date(2026, 11, 1), date(2026, 12, 18), NOW)
+
+
+def test_the_download_reaches_the_oldest_report_it_promises():
+    end = date(2026, 12, 19)
+    oldest = end - timedelta(days=fetch_returns.REPORT_AGE)
+    first_friday = fridays(oldest, 104)[0] - timedelta(days=7)
+    assert end - timedelta(days=fetch_returns.DAYS) <= first_friday
+    assert fetch_returns.DAYS < evds.MAX_DAYS

@@ -19,6 +19,8 @@ from returns.leaves import Leaf, LeafReturns, leaf_returns
 from returns.snapshot import SnapshotError, current
 from storage.db import get_engine
 
+MIN_WEEKS = 52  # what the risk estimate asks for (#62)
+
 
 def rows(weights: dict[str, float], found: dict[str, LeafReturns]) -> list[tuple]:
     """(status, series or reason, leaves, weight, gross weight), the largest first."""
@@ -50,6 +52,10 @@ def main(argv: list[str] | None = None) -> int:
     print(f"{code}, {end}: {len(dates)} weeks, {dates[0]} .. {dates[-1]}\n")
     for status, series, count, weight, _ in rows(weights, found):
         print(f"  {status:9}{weight:9.3%}{count:5}  {series}")
+    usable = sum(
+        w for k, w in weights.items() if sum(r is not None for r in found[k].returns) >= MIN_WEEKS
+    )
+    print(f"\n  {usable:.3%} of the fund has at least {MIN_WEEKS} weeks")
     print("\nLargest leaves with a series (weekly standard deviation)")
     shown = [k for k in sorted(weights, key=lambda k: -abs(weights[k])) if found[k].dates]
     for key in [k for k in shown if found[k].status.value != "none"][:25]:

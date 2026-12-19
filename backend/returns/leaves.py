@@ -49,7 +49,7 @@ MARKET = {  # what the leaves show the user
 }
 
 _TURKISH_SHARE = re.compile(r"^TR[AE]")
-_PRIVATE_DEBT = re.compile(r"^TR[FSPD]")
+_PRIVATE_DEBT = re.compile(r"^TR([FSP]|D[A-Z])")  # TRD + maturity date is the Treasury's
 # Exchange-traded funds that a report prints under shares (SUA and USY: "... GÜMÜŞ BORSA YATIRIM
 # FONU"): what they hold may be silver, so the share index must not stand for them.
 _FUND_NAME = re.compile(r"BORSA YATIRIM FONU|\bBYF\b|\bETF\b|\bFONU?\b")
@@ -122,6 +122,11 @@ class _Series:
         self._market: dict[str, tuple[float | None, ...]] = {}
         self.bonds, self.own, self.broken = self._read_bonds()
 
+    def _until_end(self, code: str) -> dict[date, float]:
+        """What was published later must not change the past: not a value, nor a refusal."""
+        values = self._snapshot.values.get(code, {})
+        return {day: value for day, value in values.items() if day <= self._dates[-1]}
+
     def _read_bonds(self):
         names = self._snapshot.names
         bonds: dict[str, Bond] = {}
@@ -138,8 +143,8 @@ class _Series:
             elif bond.kind is BondKind.UNSUPPORTED:
                 broken[isin] = "TÜFE'ye endeksli, altın ya da özel ihraç: piyasa değeri yok"
             else:
-                values = self._snapshot.values[code]
-                rates = self._snapshot.values.get(f"{code}.ORAN", {})
+                values = self._until_end(code)
+                rates = self._until_end(f"{code}.ORAN")
                 bonds[isin] = bond
                 try:
                     own[isin] = level_returns(total_return_index(bond, values, rates), self._dates)
@@ -184,15 +189,14 @@ class _Series:
     def _treasury(self, isin: str) -> LeafReturns:
         own = self.own.get(isin, (None,) * len(self._dates))
         own_weeks = sum(r is not None for r in own)
-        if own_weeks == len(self._dates):
+        if own[0] is not None:
             return LeafReturns(self._dates, own, Status.OBSERVED, SOURCE, own_weeks=own_weeks)
         note = self.broken.get(isin, "")
         nearest = self._nearest(self.bonds[isin])
         if nearest:
-            filled = tuple(
-                mine if mine is not None else other
-                for mine, other in zip(own, self.own[nearest], strict=True)
-            )
+            # Only the weeks before its own history: a gap later on stays a gap.
+            first = next((i for i, r in enumerate(own) if r is not None), len(own))
+            filled = self.own[nearest][:first] + own[first:]
             return LeafReturns(self._dates, filled, Status.PROXY, SOURCE, nearest, own_weeks, note)
         if not own_weeks:
             return self._none(note or "yakın vadeli benzer tahvil yok")
@@ -216,11 +220,10 @@ class _Series:
 
     def _proxy(self, code: str, note: str = "") -> LeafReturns:
         if code not in self._market:
-            values = self._snapshot.values.get(code)
-            if not values:
-                raise SnapshotError(f"{code} is missing from the return data")
             convert = interest_returns if code == DEPOSIT else level_returns
-            self._market[code] = convert(values, self._dates)
+            self._market[code] = convert(self._until_end(code), self._dates)
+            if not any(r is not None for r in self._market[code]):
+                raise SnapshotError(f"{code} has no values in the return data")
         return LeafReturns(
             self._dates, self._market[code], Status.PROXY, SOURCE, MARKET[code], 0, note
         )

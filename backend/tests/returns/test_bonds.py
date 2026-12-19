@@ -99,3 +99,30 @@ def test_days_after_maturity_and_unusable_values():
     assert total_return_index(bond, daily("2027-02-11", 100.0), {}) == {}
     with pytest.raises(CouponMismatch, match="not positive"):
         total_return_index(bond, daily("2026-07-01", 90.0, 0.0), {})
+
+
+def test_a_floating_coupon_needs_the_final_rate():
+    """12.21 was the rate until the day before; the coupon paid was 12.63."""
+    bond = parse_bond("X", QUARTERLY, None)
+    values = daily("2025-07-20", 111.06, 111.17, 112.50, 99.25, 99.43)
+    rates = daily("2025-07-20", 12.21, 12.21)  # 22.07 missing
+    index = total_return_index(bond, values, rates)
+    assert max(index) == date(2025, 7, 22)  # nothing after it, rather than a 10 % loss
+    values |= daily("2025-07-25", *[99.5] * 5)
+    with pytest.raises(CouponMismatch, match="no coupon visible"):
+        total_return_index(bond, values, rates)
+
+
+def test_a_coupon_seen_much_too_late_is_refused():
+    bond = parse_bond("X", "TRT190728T18 ( 26.07.2023 19.07.2028 ) Değer (61T2)", None)
+    values = {date(2026, 7, 21): 81.28, date(2026, 8, 5): 73.0}
+    with pytest.raises(CouponMismatch, match="no coupon visible"):
+        total_return_index(bond, values, {date(2026, 7, 21): 8.65})
+
+
+def test_the_last_payment_is_not_a_loss():
+    bond = parse_bond("X", "TRT1 ( 26.07.2023 19.07.2028 ) Değer (61T2)", None)
+    index = total_return_index(
+        bond, daily("2028-07-17", 112.0, 112.1, 100.0), daily("2028-07-17", *[12.0] * 3)
+    )
+    assert max(index) == date(2028, 7, 18)

@@ -7,7 +7,9 @@ from collections.abc import Mapping, Sequence
 from datetime import date, timedelta
 
 WEEK = timedelta(days=7)
-MAX_AGE = 10  # days: a value older than this is missing data, not a long holiday
+# Days a value may be old on a Friday. Covers a holiday, and is short enough that one value never
+# ends two weeks: that would be a made-up 0 % and then two weeks' move in one.
+MAX_AGE = 4
 
 
 def fridays(end: date, weeks: int) -> tuple[date, ...]:
@@ -39,6 +41,10 @@ def level_returns(levels: Mapping[date, float], weeks: Sequence[date]) -> tuple[
 def interest_returns(
     rates: Mapping[date, float], weeks: Sequence[date]
 ) -> tuple[float | None, ...]:
-    """Simple interest over each week, at the yearly rate (in %) known when the week began."""
+    """Interest over each week, at the rate of new deposits on the Friday it began.
+
+    `rates` are compound yearly rates in %, as TCMB calculates its weighted average deposit rates.
+    They are published a week later, so this is what a deposit earned, not what was known then.
+    """
     start = _as_of(rates, [week - WEEK for week in weeks])
-    return tuple(None if rate is None else rate / 100 * 7 / 365 for rate in start)
+    return tuple(None if rate is None else (1 + rate / 100) ** (7 / 365) - 1 for rate in start)

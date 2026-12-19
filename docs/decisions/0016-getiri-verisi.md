@@ -20,23 +20,25 @@ içinde; getiri gösteren ekran ve rapor da kaynağı yazmalı.
 | Daha genç Hazine tahvili | kendi haftaları; öncesi, aynı türden en yakın vadeli tahvil (en çok 2 yıl fark) | `proxy` |
 | Borsa İstanbul payı | BIST 100 **getiri** endeksi (temettü dahil) | `proxy` |
 | Repo, para piyasası | BIST TLREF endeksi | `proxy` |
-| TL mevduat ve nakit | 1 aya kadar vadeli TL mevduat faizi | `proxy` |
+| TL mevduat ve nakit | 1 aya kadar vadeli TL mevduat faizi (TCMB bileşik yıllık oran yayımlıyor) | `proxy` |
 | USD, EUR mevduat ve nakit | TCMB kuru, faizsiz | `proxy` |
 | Özel sektör tahvili, bonosu, kira sertifikası | BIST TLREF endeksi | `proxy` |
 | Yabancı kıymet, BYF, türev, açılamayan fon, fon düzeyi kalemler, TÜFE'ye endeksli ve özel ihraç Hazine kâğıtları | — | `none` |
 
 - **Hafta:** cumadan cumaya basit TL getirisi, herkes için aynı tarihler, referans tarihten önceki son
-  cumada biten 104 hafta. Tatil cumasında ondan önceki son değer; 10 günden eskiyse getiri yok.
+  cumada biten 104 hafta. Tatil cumasında ondan önceki son değer; 4 günden eskiyse o hafta
+  boş kalır, sıfır yazılmaz.
 - **Kupon kayıp değildir.** EVDS değeri birikmiş faizi içerir ve kupon günü kupon kadar düşer
   (TRT070329T15, 09.12.2026: 108,46 → 99,64). Ödenen kupon bir önceki gün yayımlanan orandır; kupon
-  günleri vadeden geriye 91 ya da 182 günde birdir. Düşüş takvimle uyuşmazsa seri kullanılmaz,
-  kupon tahmin edilmez.
+  günleri vadeden geriye 91 ya da 182 günde birdir. Değişken faizlide önceki günün oranı
+  yoksa ya da düşüş takvimle uyuşmazsa seri kullanılmaz, kupon tahmin edilmez.
 - **Repo teminatının fiyatını almaz:** satırdaki ISIN teminatındır, getiri gecelik faizdir.
+  **#85 gerekir:** bugünkü graf aynı ISIN'li repo ile tahvili tek yaprakta birleştiriyor.
 - **Veri repoda:** `scripts.fetch_returns` bir kez indirir, kaynak, tarih ve SHA-256 ile
   `backend/returns/data/`'ya yazar. Vadesi yeni dolmuş ya da dolmamış **bütün** Hazine tahvilleri
   iner; yeni bir fon için yeniden indirmek gerekmez. Testler ve API yalnız bu dosyayı okur.
 - **Anahtar kişiseldir** (`MARKET_DATA_API_KEY`), yalnız indiren kişinin `.env` dosyasındadır. EVDS
-  günde bir kez çekilmesini istiyor; komut aynı gün ikinci kez indirmez.
+  günde bir kez çekilmesini istiyor; komut aynı gün ikinci kez indirmez (`--again` ile zorlanabilir).
 
 ## Değerlendirilen seçenekler
 - **Borsa İstanbul DataStore** (pay kapanışları): gerçek pay getirisi. Ama şartları dosyaların üçüncü

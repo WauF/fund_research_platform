@@ -85,40 +85,46 @@ def parse_bond(isin: str, name: str, rate_name: str | None) -> Bond | None:
 def total_return_index(
     bond: Bond, values: Mapping[date, float], rates: Mapping[date, float]
 ) -> dict[date, float]:
-    """1 TL in the bond, coupons reinvested. Raises CouponMismatch instead of guessing a coupon."""
-    days = sorted(day for day in values if bond.issued <= day <= bond.matures)
+    """1 TL in the bond, coupons reinvested, up to the day before it matures.
+
+    Raises CouponMismatch instead of guessing a coupon. While a coupon is due but not seen yet, the
+    days are left out: the last value may or may not still include it.
+    """
+    days = sorted(day for day in values if bond.issued <= day < bond.matures)
     if not days:
         return {}
     if any(values[day] <= 0 for day in days):
         raise CouponMismatch(f"{bond.isin}: a value is not positive")
     due = [day for day in bond.coupon_days() if day > days[0]]
-    rate = _last_known(rates, days)
     index = {days[0]: 1.0}
     level = 1.0
     for before, day in zip(days, days[1:], strict=False):
         drop = values[before] - values[day]
-        coupon = 0.0
-        paid = rate[before] or 0.0
+        paid = _coupon(bond, rates, day)
         looks_paid = paid > 0 and MATCH[0] * paid <= drop <= MATCH[1] * paid
-        if due and due[0] <= day:
-            if looks_paid:
-                coupon = paid
-                due.pop(0)
-            elif (day - due[0]).days >= MAX_DELAY:
-                raise CouponMismatch(f"{bond.isin}: no coupon visible around {due[0]}")
-        elif looks_paid and drop / values[before] > UNEXPLAINED_DROP:
+        waiting = bool(due) and due[0] <= day
+        if waiting and (day - due[0]).days > MAX_DELAY:
+            raise CouponMismatch(f"{bond.isin}: no coupon visible around {due[0]}")
+        if looks_paid and not waiting and drop / values[before] > UNEXPLAINED_DROP:
             raise CouponMismatch(f"{bond.isin}: the value drops by a coupon on {day}, none is due")
+        coupon = 0.0
+        if waiting and looks_paid:
+            coupon = paid
+            due.pop(0)
+            waiting = False
         level *= (values[day] + coupon) / values[before]
-        index[day] = level
+        if not waiting:
+            index[day] = level
     return index
 
 
-def _last_known(rates: Mapping[date, float], days: list[date]) -> dict[date, float | None]:
-    known = sorted(rates)
-    result, i, last = {}, 0, None
-    for day in days:
-        while i < len(known) and known[i] <= day:
-            last = rates[known[i]]
-            i += 1
-        result[day] = last
-    return result
+def _coupon(bond: Bond, rates: Mapping[date, float], day: date) -> float:
+    """What a coupon paid on `day` amounts to; 0 if EVDS doesn't say.
+
+    A floating rate is final only on the day before, so an older one is not good enough.
+    """
+    eve = day - timedelta(days=1)
+    if bond.kind is BondKind.FLOATING:
+        return rates.get(eve, 0.0)
+    known = [d for d in rates if d <= eve]
+    return rates[max(known)] if known else 0.0

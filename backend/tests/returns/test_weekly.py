@@ -31,11 +31,23 @@ def test_a_friday_holiday_uses_the_last_close_before_it():
 
 def test_old_and_missing_levels_give_no_return_instead_of_zero():
     weeks = fridays(date(2026, 9, 25), 4)
-    returns = level_returns({date(2026, 8, 28): 100.0, date(2026, 9, 25): 100.0}, weeks)
-    assert returns == (0.0, None, None, None)  # 28.08 is 7, then 14, 21 days old
+    # A missing Friday would otherwise be 0 % and then two weeks' move in one.
+    levels = {weeks[0] - timedelta(days=7): 100.0, weeks[0]: 101.0, weeks[2]: 121.0}
+    levels[weeks[3]] = 121.0
+    assert level_returns(levels, weeks) == (pytest.approx(0.01), None, None, 0.0)
     assert level_returns({}, weeks) == (None,) * 4
 
 
-def test_interest_is_earned_at_the_rate_known_when_the_week_began():
+def test_a_year_of_weekly_interest_is_the_compound_rate():
+    weeks = fridays(date(2026, 9, 25), 52)
+    rates = {week - timedelta(days=7): 50.0 for week in weeks}
+    product = 1.0
+    for r in interest_returns(rates, weeks):
+        product *= 1 + r
+    assert product ** (365 / 364) == pytest.approx(1.5)
+
+
+def test_interest_uses_the_rate_of_the_friday_the_week_began():
     rates = {date(2026, 9, 18): 36.5, date(2026, 9, 25): 73.0}
-    assert interest_returns(rates, (date(2026, 9, 25),)) == (pytest.approx(0.365 * 7 / 365),)
+    expected = 1.365 ** (7 / 365) - 1
+    assert interest_returns(rates, (date(2026, 9, 25),)) == (pytest.approx(expected),)

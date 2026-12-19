@@ -102,8 +102,8 @@ class EvdsClient:
             names = {row["SERIE_CODE"]: " ".join(row["SERIE_NAME"].split()) for row in rows}
         except (TypeError, KeyError, AttributeError):
             raise EvdsError(f"unexpected series list for {group}") from None
-        if not names:
-            raise EvdsError(f"no series in {group}")
+        if not names or len(names) != len(rows):
+            raise EvdsError(f"no series in {group}, or one listed twice")
         return names
 
     def observations(self, codes: Sequence[str], start: date, end: date) -> dict[str, Observations]:
@@ -127,21 +127,26 @@ class EvdsClient:
         if total != len(items):
             raise EvdsError(f"EVDS sent {len(items)} of {total} days")
         fields = {code: code.replace(".", "_") for code in codes}
-        if items and (missing := [c for c, field in fields.items() if field not in items[0]]):
-            raise EvdsError(f"EVDS didn't answer for {', '.join(missing)}")
+        seen: set[date] = set()
         found: dict[str, Observations] = {code: {} for code in codes}
         for item in items:
             try:
                 day = datetime.strptime(item["Tarih"], "%d-%m-%Y").date()
-                for code, field in fields.items():
-                    if item.get(field) not in (None, ""):
-                        found[code][day] = _number(item[field])
+                row = {code: item[field] for code, field in fields.items()}
+                numbers = {c: _number(v) for c, v in row.items() if v not in (None, "")}
             except (TypeError, KeyError, ValueError):
-                raise EvdsError(f"unreadable observation on {item.get('Tarih')}") from None
+                raise EvdsError(f"unreadable observation: {str(item)[:200]}") from None
+            if day in seen or not start <= day <= end:
+                raise EvdsError(f"EVDS sent {day} twice, or it wasn't asked for")
+            seen.add(day)
+            for code, number in numbers.items():
+                found[code][day] = number
         return found
 
 
 def _number(text: str | float) -> float:
+    if isinstance(text, bool):
+        raise ValueError("not a number")
     value = float(text)
     if not isfinite(value):
         raise ValueError("not a finite number")

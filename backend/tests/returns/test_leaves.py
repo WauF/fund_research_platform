@@ -23,7 +23,7 @@ def snapshot(**bonds: tuple[str, dict]) -> Snapshot:
     values[DEPOSIT] = dict.fromkeys(DAYS, 36.5)
     for isin, (what, series) in bonds.items():
         names[f"TP.{isin}"] = f"{isin} {what}"
-        values[f"TP.{isin}"] = series
+        values[f"TP.{isin}"] = dict(series)
     return Snapshot(names, values, START, END, datetime(2026, 9, 30, tzinfo=UTC))
 
 
@@ -150,3 +150,33 @@ def test_a_leaf_is_read_from_a_graph_node():
     node = {"label": "X", "asset_type": "bond", "isin": "TRT1", "currency": "TRY", "residual": True}
     assert Leaf.from_node("k", node) == Leaf("k", "X", AssetType.BOND, "TRT1", "TRY", True)
     assert Leaf.from_node("UNRESOLVED:FUND:UP2", {}).asset_type is None
+
+
+def test_what_is_published_later_cannot_change_the_past():
+    leaf = Leaf("a", "", AssetType.BOND, "TRT050128T10")
+    data = snapshot(TRT050128T10=OLD)
+    end = date(2026, 9, 4)
+    before = leaf_returns([leaf], data, end)
+    data.values["TP.TRT050128T10"][date(2026, 9, 10)] = 0.0  # would refuse the whole bond
+    assert leaf_returns([leaf], data, end) == before
+
+
+def test_only_the_weeks_before_a_bonds_history_are_borrowed():
+    gap = {d: v for d, v in rising(0.003, YOUNG_SINCE).items() if d.month != 7}
+    data = snapshot(TRT050128T10=OLD, TRT050328T10=("( 04.03.2026 05.03.2028 ) Değer (24T)", gap))
+    r = one(Leaf("a", "", AssetType.BOND, "TRT050328T10"), data)
+    assert None not in r.returns[:75]
+    missing = [d for d, x in zip(r.dates, r.returns, strict=True) if x is None]
+    assert (missing[0], missing[-1], len(missing)) == (date(2026, 7, 10), date(2026, 8, 7), 5)
+
+
+def test_a_treasury_lease_certificate_evds_lacks_is_not_called_private():
+    r = one(Leaf("a", "", AssetType.BOND, "TRD080927T34"))
+    assert (r.status, r.proxy_for) == ("none", None)
+
+
+def test_a_market_series_without_values_in_the_window_is_an_error():
+    data = snapshot()
+    data.values[SHARES] = {END: 100.0}
+    with pytest.raises(SnapshotError, match="no values"):
+        one(Leaf("a", "SAHOL", AssetType.EQUITY, "TRASAHOL91Q5"), data)

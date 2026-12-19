@@ -22,7 +22,8 @@ from returns.snapshot import Snapshot, SnapshotError, load, save
 BONDS = "bie_pydibs"
 MARKET_GROUPS = ("bie_mkbrgn", "bie_bisttlref", "bie_mt100h", "bie_dkdovytl")
 REPORT_AGE = 180  # days: the oldest report date the data has to serve
-DAYS = WEEKS * 7 + REPORT_AGE
+MAX_EMPTY = 0.1  # share of bonds without any value that may still be normal (just announced)
+DAYS = WEEKS * 7 + REPORT_AGE + 14  # the first week starts on the Friday before
 
 
 def choose(names: dict[str, str], alive: date) -> dict[str, str]:
@@ -60,6 +61,11 @@ def download(client: EvdsClient, start: date, end: date, now: datetime) -> Snaps
         values |= client.observations([code], start, end)
     if empty := [code for code in MARKET if not values[code]]:
         raise EvdsError(f"EVDS sent no values for {', '.join(empty)}")
+    traded = [code for code in bonds if VALUE_CODE.match(code)]
+    if empty := [code for code in traded if not values[code]]:
+        if len(empty) > len(traded) * MAX_EMPTY:
+            raise EvdsError(f"EVDS sent no values for {len(empty)} of {len(traded)} bonds")
+        print(f"no values for {len(empty)} bonds: {', '.join(empty)}", file=sys.stderr)
     return Snapshot(names=names, values=values, start=start, end=end, fetched_at=now)
 
 
