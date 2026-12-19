@@ -222,8 +222,8 @@ class _Series:
         if code not in self._market:
             convert = interest_returns if code == DEPOSIT else level_returns
             self._market[code] = convert(self._until_end(code), self._dates)
-            if not any(r is not None for r in self._market[code]):
-                raise SnapshotError(f"{code} has no values in the return data")
+        if not any(r is not None for r in self._market[code]):
+            return self._none(f"{MARKET[code]} bu dönemde boş")  # the other leaves still count
         return LeafReturns(
             self._dates, self._market[code], Status.PROXY, SOURCE, MARKET[code], 0, note
         )

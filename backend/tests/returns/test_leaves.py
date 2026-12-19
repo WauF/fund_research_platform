@@ -175,8 +175,10 @@ def test_a_treasury_lease_certificate_evds_lacks_is_not_called_private():
     assert (r.status, r.proxy_for) == ("none", None)
 
 
-def test_a_market_series_without_values_in_the_window_is_an_error():
+def test_one_empty_market_series_leaves_the_others_alone():
     data = snapshot()
     data.values[SHARES] = {END: 100.0}
-    with pytest.raises(SnapshotError, match="no values"):
-        one(Leaf("a", "SAHOL", AssetType.EQUITY, "TRASAHOL91Q5"), data)
+    share = Leaf("share", "SAHOL", AssetType.EQUITY, "TRASAHOL91Q5")
+    found = leaf_returns([share, Leaf("repo", "BPP", AssetType.REPO)], data, END)
+    assert (found["share"].status, found["repo"].status) == ("none", "proxy")
+    assert "boş" in found["share"].note
