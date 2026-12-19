@@ -19,6 +19,14 @@ export type Exposure = Schemas["ExposureOut"];
 export type ExposureGraph = Schemas["ExposureGraph"];
 export type ExposureAnalytics = Schemas["ExposureAnalytics"];
 export type FundOverlap = Schemas["FundOverlapOut"];
+export type FundPeriods = Schemas["FundPeriods"];
+
+export type ExposureOptions = {
+  includeGraph: boolean;
+  compareWith?: string;
+  /** YYYY-MM-DD: the root report whose period ends closest to this date (#92). */
+  asOf?: string;
+};
 
 // Reviewers' decisions (#33). A resolution is a CorrectionOut with field null: nothing changed,
 // the issue was reviewed. row_no null: the report as a whole.

@@ -495,3 +495,100 @@ def test_exposure_uses_corrected_weight_without_changing_raw_row(client, session
     assert response.json()["exposures"][0]["weight"] == pytest.approx(0.25)
     session.expire_all()
     assert run.holdings[0].weight == Decimal("0.8")
+
+
+def _seed_september_and_november(session: Session) -> dict[str, object]:
+    """FA'nın Eylül ve Kasım raporları; FB'nin yalnız Eylül raporu (#92: as_of)."""
+    september = _save(
+        session,
+        "FA",
+        date(2026, 9, 30),
+        [
+            {"name": "Fon B", "asset_type": AssetType.FUND, "held_fund_code": "FB", "weight": "1"},
+        ],
+        "g",
+    )
+    november = _save(
+        session,
+        "FA",
+        date(2026, 11, 30),
+        [
+            {"name": "Fon B", "asset_type": AssetType.FUND, "held_fund_code": "FB", "weight": "1"},
+        ],
+        "h",
+    )
+    _save(
+        session,
+        "FB",
+        date(2026, 9, 30),
+        [{"name": "Eylül varlığı", "asset_type": AssetType.OTHER, "weight": "1"}],
+        "i",
+    )
+    return {"september": september, "november": november}
+
+
+def test_newest_root_report_without_as_of_leaves_old_subfund_unresolved(client, session) -> None:
+    runs = _seed_september_and_november(session)
+
+    body = client.get("/funds/FA/exposure").json()
+
+    assert body["reference_date"] == "2026-11-30"
+    assert body["params"]["as_of"] is None
+    root = next(row for row in body["inputs"] if row["fund_code"] == "FA")
+    assert root["extraction_run_id"] == str(runs["november"].id)
+    assert body["coverage"] == pytest.approx(0.0)  # Eylül'ün FB'si 60 gün uzakta: açılmaz
+
+
+def test_as_of_picks_the_root_report_closest_to_the_date(client, session) -> None:
+    runs = _seed_september_and_november(session)
+
+    body = client.get("/funds/FA/exposure", params={"as_of": "2026-10-02"}).json()
+
+    assert body["params"]["as_of"] == "2026-10-02"
+    assert body["reference_date"] == "2026-09-30"
+    root = next(row for row in body["inputs"] if row["fund_code"] == "FA")
+    assert root["extraction_run_id"] == str(runs["september"].id)
+    assert body["coverage"] == pytest.approx(1.0)
+    assert {row["key"] for row in body["exposures"]} == {"NAME:EYLÜL VARLIĞI"}
+
+
+def test_as_of_far_from_every_root_report_is_404_with_the_periods(client, session) -> None:
+    _seed_september_and_november(session)
+
+    response = client.get("/funds/FA/exposure", params={"as_of": "2026-03-31"})
+
+    assert response.status_code == 404
+    detail = response.json()["detail"]
+    assert "2026-03-31" in detail
+    assert "2026-09-30, 2026-11-30" in detail
+
+
+def test_compare_fund_is_opened_on_the_same_as_of(client, session) -> None:
+    _seed_september_and_november(session)
+
+    body = client.get(
+        "/funds/FA/exposure", params={"as_of": "2026-11-30", "compare_with": "FB"}
+    ).json()
+
+    assert body["overlap"] is None
+    assert any("FB için 2026-11-30" in warning for warning in body["warnings"])
+
+
+def test_periods_lists_each_usable_period_once_newest_first(client, session) -> None:
+    runs = _seed_september_and_november(session)
+    flagged = _save(
+        session,
+        "FA",
+        date(2026, 10, 31),
+        [{"name": "Fon B", "asset_type": AssetType.FUND, "held_fund_code": "FB", "weight": "1"}],
+        "j",
+        issues=[{"code": "holdings_total_mismatch", "message": "toplam tutmuyor"}],
+    )
+
+    body = client.get("/funds/FA/periods").json()
+
+    assert body["fund_code"] == "FA"
+    assert [row["period_end"] for row in body["periods"]] == ["2026-11-30", "2026-09-30"]
+    assert body["periods"][0]["extraction_run_id"] == str(runs["november"].id)
+    assert str(flagged.id) not in {row["extraction_run_id"] for row in body["periods"]}
+    assert client.get("/funds/ZZ/periods").json() == {"fund_code": "ZZ", "periods": []}

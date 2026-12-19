@@ -14,3 +14,6 @@ export function query(values: Record<string, string | number | undefined | null>
   const text = params.toString();
   return text ? `?${text}` : "";
 }
+
+/** as_of value that asks for the newest report, also when DEFAULT_AS_OF pins another date (#92). */
+export const LATEST_AS_OF = "latest";

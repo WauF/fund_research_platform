@@ -124,6 +124,25 @@ def _latest(reports: list[SelectedReport]) -> SelectedReport:
     )
 
 
+def _root(reports: list[SelectedReport], as_of: date | None) -> SelectedReport:
+    """Kök fonun raporu: as_of yoksa en yenisi, varsa dönem sonu as_of'a en yakın olanı.
+
+    Eşitlikte alt fonlardaki gibi yeni dönem ve son yayımlanan run kazanır (karar 0014). En yakın
+    rapor bile MAX_GAP_DAYS'ten uzaksa o tarih için kök açılmaz: başka bir dönemin sonucu o tarihin
+    sonucu gibi gösterilmez.
+    """
+    if as_of is None:
+        return _latest(reports)
+    root = _closest(reports, as_of)
+    if root is None:
+        periods = ", ".join(sorted({report.period_end.isoformat() for report in reports}))
+        raise ExposureNotFoundError(
+            f"{reports[0].fund_code} için {as_of.isoformat()} tarihine "
+            f"{sources.MAX_GAP_DAYS} günden yakın rapor yok; mevcut dönemler: {periods}"
+        )
+    return root
+
+
 def _closest(reports: list[SelectedReport], reference_date: date) -> SelectedReport | None:
     """Alt fon için kök referans tarihine en yakın raporu deterministik seç.
 
@@ -231,10 +250,23 @@ def closest_report(session: Session, fund_code: str, reference: date) -> Selecte
     return _closest(_reports_for_fund(session, fund_code), reference)
 
 
-def build_fund_graph(session: Session, fund_code: str) -> ExposureGraphInput:
+def report_periods(session: Session, fund_code: str) -> list[SelectedReport]:
+    """Fonun exposure'a girebilecek raporları, her dönem için kullanılacak olanı, yeniden eskiye."""
+    best: dict[date, SelectedReport] = {}
+    for report in _reports_for_fund(session, fund_code.strip().upper()):
+        current = best.get(report.period_end)
+        if current is None or _latest([current, report]) is report:
+            best[report.period_end] = report
+    return [best[period] for period in sorted(best, reverse=True)]
+
+
+def build_fund_graph(
+    session: Session, fund_code: str, as_of: date | None = None
+) -> ExposureGraphInput:
     """Kök ve erişilen alt fonlar için doğru raporları seçip tek graf kur.
 
-    Kökün inceleme sonrası en yeni başarılı raporu referans alınır. Her alt fonda bu tarihe en
+    Kökün inceleme sonrası başarılı raporu referans alınır: as_of verilmezse en yenisi, verilirse
+    dönem sonu as_of'a en yakın olanı (bkz. _root). Her alt fonda bu tarihe en
     yakın etkin başarılı rapor seçilir; raporu olmayan fon grafta unresolved olarak kalır. Aynı
     fon için hiçbir zaman iki run birleştirilmez; böylece ağırlıklar yanlışlıkla ikiye katlanmaz.
     """
@@ -250,7 +282,7 @@ def build_fund_graph(session: Session, fund_code: str) -> ExposureGraphInput:
     if not root_candidates:
         raise ExposureNotFoundError(f"{code} için başarılı extraction run bulunamadı")
 
-    root = _latest(root_candidates)
+    root = _root(root_candidates, as_of)
     selected = {code: root}
     requested = {code}
     queue = [code]

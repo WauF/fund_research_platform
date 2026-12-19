@@ -15,6 +15,8 @@ export type DataConfig = {
   mockFeatures: Feature[];
   apiUrl: string;
   mockPdfDir: string;
+  /** DEFAULT_AS_OF: the exposure screen opens on this date unless the URL names one (#92). */
+  defaultAsOf: string | null;
 };
 
 /** A wrong environment variable. The message names the variable and the value. */
@@ -31,6 +33,13 @@ function isFeature(value: string): value is Feature {
 
 function isDataSource(value: string): value is DataSource {
   return (DATA_SOURCES as readonly string[]).includes(value);
+}
+
+/** A real calendar date written as YYYY-MM-DD. */
+export function isIsoDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
 }
 
 /** Parse the variables. Pure: tests and callers give the environment. */
@@ -61,7 +70,20 @@ export function parseConfig(env: Record<string, string | undefined>): DataConfig
   const apiUrl = (env.API_URL ?? "").trim() || "http://localhost:8000";
   const mockPdfDir = (env.MOCK_PDF_DIR ?? "").trim() || "../data/raw";
 
-  return { dataSource, mockFeatures, apiUrl: apiUrl.replace(/\/+$/, ""), mockPdfDir };
+  const rawAsOf = (env.DEFAULT_AS_OF ?? "").trim();
+  if (rawAsOf && !isIsoDate(rawAsOf)) {
+    throw new ConfigError(
+      `Geçersiz ortam değişkeni: DEFAULT_AS_OF="${rawAsOf}". Tarih YYYY-AA-GG biçiminde olmalı (örneğin 2026-09-30).`,
+    );
+  }
+
+  return {
+    dataSource,
+    mockFeatures,
+    apiUrl: apiUrl.replace(/\/+$/, ""),
+    mockPdfDir,
+    defaultAsOf: rawAsOf || null,
+  };
 }
 
 /** Read the configuration of this request. Throws ConfigError for a wrong value. */
