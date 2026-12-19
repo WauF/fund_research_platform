@@ -152,8 +152,8 @@ export async function getExposure(
 }
 
 /** The periods the exposure screen can open a fund on, newest first (#92). */
-export async function getFundPeriods(fundCode: string): Promise<Result<FundPeriods>> {
-  return (await source("exposure")).getFundPeriods(fundCode);
+export async function getFundPeriods(fundCode: string, includeUnreviewed = false): Promise<Result<FundPeriods>> {
+  return (await source("exposure")).getFundPeriods(fundCode, includeUnreviewed);
 }
 
 /** DEFAULT_AS_OF, or null: the exposure screen then opens on the newest report. */

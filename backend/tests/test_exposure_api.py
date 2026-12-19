@@ -592,3 +592,69 @@ def test_periods_lists_each_usable_period_once_newest_first(client, session) -> 
     assert body["periods"][0]["extraction_run_id"] == str(runs["november"].id)
     assert str(flagged.id) not in {row["extraction_run_id"] for row in body["periods"]}
     assert client.get("/funds/ZZ/periods").json() == {"fund_code": "ZZ", "periods": []}
+
+
+def test_the_not_reviewed_yet_view_opens_flagged_reports_and_says_so(client, session) -> None:
+    """Decision 0017: a live research shows its tree before review, never as the reviewed result."""
+    _save(
+        session,
+        "FA",
+        date(2026, 9, 30),
+        [
+            {
+                "name": "Fon B",
+                "asset_type": AssetType.FUND,
+                "held_fund_code": "FB",
+                "weight": "0.5",
+            },
+            {"name": "Diğer", "asset_type": AssetType.OTHER, "weight": "0.5"},
+        ],
+        "m",
+        issues=[{"code": "weight_value_mismatch", "message": "review", "row_no": 2}],
+    )
+    _save(
+        session,
+        "FB",
+        date(2026, 9, 30),
+        [{"name": "B varlığı", "asset_type": AssetType.OTHER, "weight": "1"}],
+        "n",
+    )
+
+    reviewed = client.get("/funds/FA/exposure")
+    draft = client.get("/funds/FA/exposure", params={"include_unreviewed": True})
+
+    assert reviewed.status_code == 404  # the root itself needs review: nothing reviewed to show
+    body = draft.json()
+    assert draft.status_code == 200
+    assert body["status"] == "not_ready"
+    assert body["params"]["include_unreviewed"] is True
+    assert {i["fund_code"]: i["reviewed"] for i in body["inputs"]} == {"FA": False, "FB": True}
+    assert body["warnings"][0].startswith("Henüz incelenmemiş 1 rapor kullanıldı (FA)")
+    assert body["coverage"] == pytest.approx(1.0)
+    periods = client.get("/funds/FA/periods", params={"include_unreviewed": True}).json()
+    assert [p["period_end"] for p in periods["periods"]] == ["2026-09-30"]
+    assert client.get("/funds/FA/periods").json()["periods"] == []
+
+
+def test_a_reviewed_report_wins_over_an_unreviewed_one_of_the_same_period(client, session) -> None:
+    reviewed = _save(
+        session,
+        "FA",
+        date(2026, 9, 30),
+        [{"name": "Eski okuma", "asset_type": AssetType.OTHER, "weight": "1"}],
+        "o",
+    )
+    _save(
+        session,
+        "FA",
+        date(2026, 9, 30),
+        [{"name": "Yeni okuma", "asset_type": AssetType.OTHER, "weight": "1"}],
+        "p",
+        issues=[{"code": "x", "message": "review", "row_no": 1}],
+    )
+
+    body = client.get("/funds/FA/exposure", params={"include_unreviewed": True}).json()
+
+    root = body["inputs"][0]
+    assert root["extraction_run_id"] == str(reviewed.id) and root["reviewed"] is True
+    assert body["status"] == "ready"

@@ -33,6 +33,8 @@ class SelectedReport:
     published_at: datetime | None  # KAP'ta yayımlanma; elle yüklenen dokümanda yok
     holdings: tuple[Holding, ...]
     summary: ReportSummary | None
+    # False: the run still needs review; only the "not reviewed yet" view uses it (decision 0017).
+    reviewed: bool = True
 
 
 @dataclass(frozen=True)
@@ -50,8 +52,14 @@ def fund_has_reports(session: Session, fund_code: str) -> bool:
     return session.scalar(query) is not None
 
 
-def _reports_for_fund(session: Session, fund_code: str) -> list[SelectedReport]:
-    """Fonun inceleme sonrası başarılı run'larını etkin satırlarıyla getir."""
+def _reports_for_fund(
+    session: Session, fund_code: str, *, include_unreviewed: bool = False
+) -> list[SelectedReport]:
+    """Fonun inceleme sonrası başarılı run'larını etkin satırlarıyla getir.
+
+    include_unreviewed: inceleme bekleyen run'lar da (reviewed=False), "henüz incelenmedi"
+    görünümü için (karar 0017). Ağırlık tabanı bilinmeyen run yine girmez: FTD ile karışır.
+    """
     query = (
         select(ExtractionRun)
         .join(HoldingRow, HoldingRow.extraction_run_id == ExtractionRun.id)
@@ -74,12 +82,15 @@ def _reports_for_fund(session: Session, fund_code: str) -> list[SelectedReport]:
             source = sources.standing(published[run.document_id])
             if source is None:
                 continue
-        if corrections.effective_status(run) is not Status.OK:
+        reviewed = corrections.effective_status(run) is Status.OK
+        if not reviewed and not include_unreviewed:
             continue
         view = corrections.effective_run(run)
         holdings = tuple(row for row in view.holdings if row.fund_code == fund_code)
         if not holdings:
             continue
+        if not reviewed and any(h.weight_basis is not WeightBasis.TOTAL for h in holdings):
+            continue  # FPD ya da bilinmeyen taban FTD ile karışmasın (karar 0009)
         if source:  # Dönem KAP'a beyan edilendir; run daha önce elle tarihlenmiş olabilir.
             period = {
                 "period_start": source.period_start,
@@ -100,6 +111,7 @@ def _reports_for_fund(session: Session, fund_code: str) -> list[SelectedReport]:
                 published_at=_utc(source.published_at) if source else None,
                 holdings=holdings,
                 summary=view.summary,
+                reviewed=reviewed,
             )
         )
     return reports
@@ -120,7 +132,12 @@ def _latest(reports: list[SelectedReport]) -> SelectedReport:
     """Kök fon için en yeni dönemi, aynı dönemde en son yayımlananın en yeni run'ını seç."""
     return max(
         reports,
-        key=lambda report: (report.period_end, _recency(report), str(report.run_id)),
+        key=lambda report: (
+            report.period_end,
+            report.reviewed,  # aynı dönemde incelenmiş rapor önce (karar 0017)
+            _recency(report),
+            str(report.run_id),
+        ),
     )
 
 
@@ -159,6 +176,7 @@ def _closest(reports: list[SelectedReport], reference_date: date) -> SelectedRep
         key=lambda report: (
             abs((report.period_end - reference_date).days),
             -report.period_end.toordinal(),
+            not report.reviewed,  # aynı dönemde incelenmiş rapor önce (karar 0017)
             tuple(-moment for moment in _recency(report)),
             str(report.run_id),
         ),
@@ -250,10 +268,13 @@ def closest_report(session: Session, fund_code: str, reference: date) -> Selecte
     return _closest(_reports_for_fund(session, fund_code), reference)
 
 
-def report_periods(session: Session, fund_code: str) -> list[SelectedReport]:
+def report_periods(
+    session: Session, fund_code: str, *, include_unreviewed: bool = False
+) -> list[SelectedReport]:
     """Fonun exposure'a girebilecek raporları, her dönem için kullanılacak olanı, yeniden eskiye."""
     best: dict[date, SelectedReport] = {}
-    for report in _reports_for_fund(session, fund_code.strip().upper()):
+    code = fund_code.strip().upper()
+    for report in _reports_for_fund(session, code, include_unreviewed=include_unreviewed):
         current = best.get(report.period_end)
         if current is None or _latest([current, report]) is report:
             best[report.period_end] = report
@@ -261,7 +282,11 @@ def report_periods(session: Session, fund_code: str) -> list[SelectedReport]:
 
 
 def build_fund_graph(
-    session: Session, fund_code: str, as_of: date | None = None
+    session: Session,
+    fund_code: str,
+    as_of: date | None = None,
+    *,
+    include_unreviewed: bool = False,
 ) -> ExposureGraphInput:
     """Kök ve erişilen alt fonlar için doğru raporları seçip tek graf kur.
 
@@ -275,7 +300,9 @@ def build_fund_graph(
 
     def candidates(candidate_code: str) -> list[SelectedReport]:
         if candidate_code not in cache:
-            cache[candidate_code] = _reports_for_fund(session, candidate_code)
+            cache[candidate_code] = _reports_for_fund(
+                session, candidate_code, include_unreviewed=include_unreviewed
+            )
         return cache[candidate_code]
 
     root_candidates = candidates(code)

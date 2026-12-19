@@ -379,6 +379,8 @@ export interface components {
             extraction_run_id: string | null;
             /** Document Id */
             document_id: number | null;
+            /** Reviewed */
+            reviewed?: boolean | null;
         };
         /** ExposureOut */
         ExposureOut: {
@@ -407,6 +409,11 @@ export interface components {
         ExposureParams: {
             /** As Of */
             as_of: string | null;
+            /**
+             * Include Unreviewed
+             * @default false
+             */
+            include_unreviewed: boolean;
             /** Cutoff */
             cutoff: number;
             /** Top K Paths */
@@ -1242,6 +1249,8 @@ export interface operations {
                 compare_with?: string | null;
                 /** @description Kökün dönem sonu bu tarihe en yakın raporu kullanılır (karar 0004); verilmezse en yeni rapor. compare_with fonu da aynı tarihle açılır. */
                 as_of?: string | null;
+                /** @description Henüz incelenmemiş raporları da kullan (karar 0017): canlı araştırmada ağacın hemen görünmesi için. Sonuç taslaktır; inputs[].reviewed ve warnings bunu söyler. */
+                include_unreviewed?: boolean;
             };
             header?: never;
             path: {
@@ -1280,7 +1289,9 @@ export interface operations {
     };
     get_fund_periods_funds__fund_code__periods_get: {
         parameters: {
-            query?: never;
+            query?: {
+                include_unreviewed?: boolean;
+            };
             header?: never;
             path: {
                 fund_code: string;
