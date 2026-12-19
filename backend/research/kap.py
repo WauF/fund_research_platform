@@ -35,7 +35,9 @@ from schemas.holding import ReportKind
 from storage.models import Revision
 from storage.sources import MAX_GAP_DAYS
 
-BASE_URL = "https://kap.org.tr"  # the www host answers scripts with its firewall page
+# KAP's public address; the links in data/corpus.csv (collected by hand) use it too.
+# A refusal (403, 429, 666 or an HTML page instead of data) ends the session: see 0015.
+BASE_URL = "https://kap.org.tr"
 USER_AGENT = "academic-fund-research/1.0 (low volume)"
 PORTFOLIO_REPORT = "8aca490d502e34b801502e380044002b"  # KAP's id of "Portföy Dağılım Raporu"
 ISTANBUL = timezone(timedelta(hours=3))  # KAP prints local time; Türkiye has no DST since 2016
