@@ -13,6 +13,7 @@ gerektiğini toplar. Hukuki görüş değildir; şüpheli bir noktada danışman
 |---|---|---|---|
 | KAP | Fonların portföy dağılım raporları (PDF) | Eylül corpus'u elle ([0005](../decisions/0005-kap-elle-indirme.md)), sonrası koddan ([0015](../decisions/0015-kap-otomatik-kesif.md)) | Eylül: link + SHA-256 `data/corpus.csv`'de, PDF'ler `data/raw/`. Koddan çekilenler: PDF ve OCR metni nesne deposunda (SeaweedFS), kaynağı `document_sources` tablosunda; süre sınırı yok. Standart dışı raporun tam metni, tanımlıysa `LLM_BASE_URL`'deki modele gönderilir. PDF'ler yerelde (repoda olup olmayacağı [0007](../decisions/0007-pdfler-repoda.md)) |
 | TEFAS | Günlük fon fiyatları (getiri serileri, Paket B) | Henüz başlanmadı | — |
+| TCMB EVDS | Tahvil değerleri, BIST 100 getiri ve TLREF endeksleri, mevduat faizi, kur (getiri serileri) | Resmi web servisi, kişisel anahtarla günde en çok bir kez | Kaynak gösterilerek kullanılır ve yayımlanır; repoda ([0016](../decisions/0016-getiri-verisi.md)) |
 
 - Amaç akademik (CSE 496 bitirme projesi), ticari değil.
 - Veriler herkese açık yayımlanan bildirimler; kişisel veri içermiyor.
