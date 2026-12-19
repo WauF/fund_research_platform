@@ -26,6 +26,8 @@ export type ExposureOptions = {
   compareWith?: string;
   /** YYYY-MM-DD: the root report whose period ends closest to this date (#92). */
   asOf?: string;
+  /** Use reports that still need review too: a draft, decision 0017 (#101). */
+  includeUnreviewed?: boolean;
 };
 
 // Reviewers' decisions (#33). A resolution is a CorrectionOut with field null: nothing changed,

@@ -167,9 +167,11 @@ export function getExposure(fundCode: string, options: ExposureOptions): Promise
   const params = new URLSearchParams({ include_graph: String(options.includeGraph) });
   if (options.compareWith) params.set("compare_with", options.compareWith);
   if (options.asOf) params.set("as_of", options.asOf);
+  if (options.includeUnreviewed) params.set("include_unreviewed", "true");
   return json(`/funds/${encodeURIComponent(fundCode)}/exposure?${params}`);
 }
 
-export function getFundPeriods(fundCode: string): Promise<Result<FundPeriods>> {
-  return json(`/funds/${encodeURIComponent(fundCode)}/periods`);
+export function getFundPeriods(fundCode: string, includeUnreviewed = false): Promise<Result<FundPeriods>> {
+  const params = includeUnreviewed ? "?include_unreviewed=true" : "";
+  return json(`/funds/${encodeURIComponent(fundCode)}/periods${params}`);
 }

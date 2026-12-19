@@ -15,15 +15,17 @@ type Props = {
   /** The as_of in use: a date, or null for the newest report. */
   selected: string | null;
   compare: string;
+  /** Keep the "not reviewed yet" view (decision 0017) when the date changes. */
+  unreviewed?: boolean;
 };
 
-export function PeriodSelect({ code, periods, selected, compare }: Props) {
+export function PeriodSelect({ code, periods, selected, compare, unreviewed = false }: Props) {
   const router = useRouter();
   // A pinned date that is not a period end itself (as_of=2026-10-02) still shows as chosen.
   const options = selected && !periods.includes(selected) ? [selected, ...periods] : periods;
 
   function onChange(value: string) {
-    router.push(`/funds/${code}${query({ as_of: value, compare })}`);
+    router.push(`/funds/${code}${query({ as_of: value, compare, unreviewed: unreviewed ? "1" : undefined })}`);
   }
 
   return (

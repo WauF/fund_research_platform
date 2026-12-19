@@ -33,6 +33,7 @@ SessionDep = Annotated[Session, Depends(get_session)]
 
 class ExposureParams(BaseModel):
     as_of: date | None
+    include_unreviewed: bool = False
     cutoff: float
     top_k_paths: int
     compare_with: str | None
@@ -43,6 +44,8 @@ class ExposureInput(BaseModel):
     period_end: str | None
     extraction_run_id: str | None
     document_id: int | None
+    # False: the report still needs review, used only with include_unreviewed (decision 0017).
+    reviewed: bool | None = None
 
 
 class ExposurePath(BaseModel):
@@ -234,6 +237,7 @@ def _inputs(inputs: ExposureGraphInput, root_code: str) -> list[ExposureInput]:
                 period_end=report.period_end.isoformat() if report else None,
                 extraction_run_id=str(report.run_id) if report else None,
                 document_id=report.document_id if report else None,
+                reviewed=report.reviewed if report else None,
             )
         )
     return rows
@@ -308,10 +312,19 @@ def get_fund_exposure(
             )
         ),
     ] = None,
+    include_unreviewed: Annotated[
+        bool,
+        Query(
+            description=(
+                "Henüz incelenmemiş raporları da kullan (karar 0017): canlı araştırmada ağacın "
+                "hemen görünmesi için. Sonuç taslaktır; inputs[].reviewed ve warnings bunu söyler."
+            )
+        ),
+    ] = False,
 ) -> ExposureResponse:
     """Doğrulanmış run'lardan look-through, matris kontrolü, HHI ve isteğe bağlı overlap üret."""
     try:
-        inputs = build_fund_graph(session, fund_code, as_of)
+        inputs = build_fund_graph(session, fund_code, as_of, include_unreviewed=include_unreviewed)
     except ExposureNotFoundError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
 
@@ -319,7 +332,9 @@ def get_fund_exposure(
     compare_warning = None
     if compare_with:
         try:
-            compare_inputs = build_fund_graph(session, compare_with, as_of)
+            compare_inputs = build_fund_graph(
+                session, compare_with, as_of, include_unreviewed=include_unreviewed
+            )
         except ExposureNotFoundError as exc:
             if as_of is not None and fund_has_reports(session, compare_with):
                 compare_warning = f"{exc} Overlap hesaplanamadı."
@@ -340,13 +355,21 @@ def get_fund_exposure(
     warnings = list(result.warnings)
     if compare_warning:
         warnings.append(compare_warning)
+    unreviewed = sorted(code for code, r in inputs.reports.items() if not r.reviewed)
+    if unreviewed:
+        warnings.insert(
+            0,
+            f"Henüz incelenmemiş {len(unreviewed)} rapor kullanıldı ({', '.join(unreviewed)}): "
+            "bu sonuç taslaktır, incelenmiş sonuç yerine raporlanmamalıdır (karar 0017).",
+        )
     if result.cycles:
         warnings.append(
             f"Graf {len(result.cycles)} fon döngüsü içeriyor; sonuç yakınsama ile çözüldü."
         )
     if not analytics.method_comparison.matches:
         warnings.append("Recursive ve matris look-through sonuçları tolerans içinde eşleşmiyor.")
-    ready = result.lookthrough_ready and analytics.method_comparison.matches
+    # A draft over unreviewed reports is never "ready", whatever its rows say (decision 0017).
+    ready = result.lookthrough_ready and analytics.method_comparison.matches and not unreviewed
 
     return ExposureResponse(
         root_fund=fund_code,
@@ -354,7 +377,11 @@ def get_fund_exposure(
         weight_basis=WeightBasis(result.weight_basis) if result.weight_basis else None,
         status="ready" if ready else "not_ready",
         params=ExposureParams(
-            as_of=as_of, cutoff=cutoff, top_k_paths=top_k_paths, compare_with=compare_with
+            as_of=as_of,
+            include_unreviewed=include_unreviewed,
+            cutoff=cutoff,
+            top_k_paths=top_k_paths,
+            compare_with=compare_with,
         ),
         inputs=_inputs(inputs, fund_code),
         total=result.total,
@@ -380,6 +407,7 @@ def get_fund_exposure(
 def get_fund_periods(
     fund_code: Annotated[str, Path(pattern=r"^[A-Z0-9]{2,6}$")],
     session: SessionDep,
+    include_unreviewed: Annotated[bool, Query()] = False,
 ) -> FundPeriods:
     """Fonun exposure'da kök olarak açılabilecek dönemleri, yeniden eskiye.
 
@@ -394,6 +422,6 @@ def get_fund_periods(
                 document_id=report.document_id,
                 extraction_run_id=str(report.run_id),
             )
-            for report in report_periods(session, fund_code)
+            for report in report_periods(session, fund_code, include_unreviewed=include_unreviewed)
         ],
     )

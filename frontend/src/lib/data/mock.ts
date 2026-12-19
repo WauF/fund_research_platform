@@ -216,7 +216,7 @@ export async function getExposure(fundCode: string, options: ExposureOptions): P
   const exposure = exposures[fundCode];
   if (!exposure) return notFound(`no exposure for fund ${fundCode}`);
   // The mock has one period per fund, so as_of always lands on it.
-  const params = { ...exposure.params, as_of: options.asOf ?? null };
+  const params = { ...exposure.params, as_of: options.asOf ?? null, include_unreviewed: Boolean(options.includeUnreviewed) };
   return ok({ ...exposure, params, graph: options.includeGraph ? exposure.graph : null });
 }
 

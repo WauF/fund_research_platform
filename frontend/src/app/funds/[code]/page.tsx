@@ -36,16 +36,19 @@ async function FundExposure({ params, searchParams }: Props) {
   const rawAsOf = firstParam(search.as_of)?.trim() ?? "";
   const asOfInvalid = rawAsOf !== "" && rawAsOf !== LATEST_AS_OF && !isIsoDate(rawAsOf);
   const asOf = rawAsOf === "" ? ((await defaultAsOf()) ?? undefined) : isIsoDate(rawAsOf) ? rawAsOf : undefined;
+  // The "not reviewed yet" view also uses reports that still need review: a draft (decision 0017).
+  const unreviewed = firstParam(search.unreviewed) === "1";
+  const viewParam = unreviewed ? "1" : undefined;
   const [first, periods] = await Promise.all([
-    getExposure(code, { includeGraph: true, compareWith, asOf }),
-    getFundPeriods(code),
+    getExposure(code, { includeGraph: true, compareWith, asOf, includeUnreviewed: unreviewed }),
+    getFundPeriods(code, unreviewed),
   ]);
   let result = first;
   const periodEnds = periods.ok ? periods.data.periods.map((period) => period.period_end) : [];
   // A compare fund without exposure data must not hide the root fund: load it without overlap.
   let compareMissing = false;
   if (!result.ok && result.reason === "not_found" && compareWith) {
-    const withoutCompare = await getExposure(code, { includeGraph: true, asOf });
+    const withoutCompare = await getExposure(code, { includeGraph: true, asOf, includeUnreviewed: unreviewed });
     if (withoutCompare.ok) {
       result = withoutCompare;
       compareMissing = true;
@@ -59,16 +62,34 @@ async function FundExposure({ params, searchParams }: Props) {
       / {code}
     </p>
   );
+  // Nothing reviewed to show: a live research's reports may only need review yet (#77).
+  const draftAvailable =
+    !result.ok &&
+    result.reason === "not_found" &&
+    !unreviewed &&
+    (await getExposure(code, { includeGraph: false, asOf, includeUnreviewed: true })).ok;
   if (!result.ok) {
     return (
       <div className="space-y-4">
         {back}
-        {result.reason === "not_found" && asOf && periodEnds.length > 0 ? (
+        {draftAvailable && (
+          <Notice tone="warning" title="İncelenmiş rapor yok; incelenmemiş taslak görünüm var">
+            Fonun ya da alt fonlarının raporları henüz incelenmedi.{" "}
+            <Link
+              href={`/funds/${code}${query({ as_of: rawAsOf || undefined, unreviewed: "1" })}`}
+              className="font-medium text-sky-800 underline"
+            >
+              Taslak görünümü aç
+            </Link>{" "}
+            ya da raporları inceleme ekranında inceleyin.
+          </Notice>
+        )}
+        {draftAvailable ? null : result.reason === "not_found" && asOf && periodEnds.length > 0 ? (
           <>
             <Notice tone="warning" title={`${formatDate(asOf)} için maruziyet yok`}>
               {result.message}
             </Notice>
-            <PeriodSelect code={code} periods={periodEnds} selected={asOf} compare={compareText} />
+            <PeriodSelect code={code} periods={periodEnds} selected={asOf} compare={compareText} unreviewed={unreviewed} />
           </>
         ) : result.reason === "not_found" ? (
           <Notice tone="warning" title="Bu fon için maruziyet verisi yok">
@@ -96,9 +117,23 @@ async function FundExposure({ params, searchParams }: Props) {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <PeriodSelect code={code} periods={periodEnds} selected={asOf ?? null} compare={compareText} />
+          <PeriodSelect
+            code={code}
+            periods={periodEnds}
+            selected={asOf ?? null}
+            compare={compareText}
+            unreviewed={unreviewed}
+          />
+          <Link
+            href={`/funds/${code}${query({ as_of: rawAsOf || undefined, compare: compareText || undefined, unreviewed: unreviewed ? undefined : "1" })}`}
+            className={`rounded-md border px-2 py-1.5 text-sm ${unreviewed ? "border-amber-400 bg-amber-50 text-amber-900" : "border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-100"}`}
+            title="Karar 0017: inceleme bekleyen raporları da kullanan taslak görünüm"
+          >
+            {unreviewed ? "Yalnız incelenmiş" : "İncelenmemişler dahil"}
+          </Link>
           <form method="get" className="flex flex-wrap items-center gap-2">
             {rawAsOf && <input type="hidden" name="as_of" value={rawAsOf} />}
+            {unreviewed && <input type="hidden" name="unreviewed" value="1" />}
             <label htmlFor="compare" className="sr-only">
               Overlap için karşılaştırılacak fon
             </label>
@@ -114,7 +149,7 @@ async function FundExposure({ params, searchParams }: Props) {
               Overlap karşılaştır
             </button>
             {compareText && (
-              <Link href={`/funds/${code}${query({ as_of: rawAsOf })}`} className="px-2 py-1.5 text-sm text-zinc-600 hover:underline">
+              <Link href={`/funds/${code}${query({ as_of: rawAsOf, unreviewed: viewParam })}`} className="px-2 py-1.5 text-sm text-zinc-600 hover:underline">
                 Temizle
               </Link>
             )}
@@ -124,6 +159,14 @@ async function FundExposure({ params, searchParams }: Props) {
           </form>
         </div>
       </div>
+
+      {unreviewed && (
+        <Notice tone="warning" title="Taslak: incelenmemiş raporlar dahil">
+          Bu görünüm inceleme bekleyen raporları da kullanır (karar 0017). Sayılar doğrulanmadı; raporda ya da
+          sunumda yalnız incelenmiş görünümün sayıları kullanılır. Hangi raporların incelenmediği girdilerde
+          &quot;incelenmedi&quot; olarak işaretli.
+        </Notice>
+      )}
 
       {asOfInvalid && (
         <Notice tone="warning" title="Geçersiz tarih">
@@ -253,6 +296,11 @@ async function FundExposure({ params, searchParams }: Props) {
                     </td>
                     <td className="px-3 py-1.5 tabular-nums">
                       {input.period_end ? formatDate(input.period_end) : <span className="text-zinc-400">Rapor yok</span>}
+                      {input.reviewed === false && (
+                        <span className="ml-2 rounded border border-amber-300 bg-amber-50 px-1 text-xs text-amber-900">
+                          incelenmedi
+                        </span>
+                      )}
                     </td>
                     <td className="px-3 py-1.5 font-mono text-xs text-zinc-600">
                       {input.extraction_run_id ? input.extraction_run_id.slice(0, 8) : "—"}
