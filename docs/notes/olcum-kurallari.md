@@ -4,7 +4,7 @@ Held-out raporlardaki doğruluk sayısının nasıl hesaplanacağı. Kurallar **
 dondurulur; sonucu görüp kural seçmek ölçümü geçersiz kılar. Komut bu dosyayı okur ve dondurulmamışsa
 held-out'u puanlamaz (`backend/scripts/final_evaluation.py`).
 
-- **Durum:** taslak, ekibin onayı bekleniyor (#57). Onaylayan: Akif (17.12); bekleyen: Yusuf, Ahmet
+- **Durum:** kurallar onaylandı (#57): Akif ve Yusuf (17.12), Ahmet (18.12). Henüz dondurulmadı.
 - **Donduruldu:** — (tarih buraya yazılır: `YYYY-AA-GG`, onaylayanlar)
 
 ## 1. Ne zaman puanlanır
@@ -34,6 +34,8 @@ Raporda açıkça yazılacak sınırlar:
 ## 3. Üç çıkarıcı, aynı raporlar
 - **baseline:** kural tabanlı okuyucu, yalnızca standart şablon.
 - **llm:** model, her rapor için tek deneme. Hangi model ve prompt sürümü olduğu sonuçta yazar.
+  Kurallarla birlikte dondurulan prompt sürümü `2026-11-30.1/parts-1`: 30.11'de dondurulan metin, ama
+  modele raporun tamamı değil yalnızca iki tablosu, parça parça gönderilir (#83).
 - **pipeline:** sistemin gerçekte yaptığı: baseline okuyabiliyorsa o, okuyamıyorsa model.
 
 ## 4. Bir satır ne zaman doğru
