@@ -116,9 +116,12 @@ def build_graph(holdings: Sequence[HoldingInput]) -> nx.DiGraph:
         target_data.setdefault("isin", holding.isin)  # Kimlik bilgisini yaprakta sakla.
         target_data.setdefault("currency", holding.currency)  # Para birimini istemciye hazırla.
 
-        old_weight = graph.get_edge_data(source, target, {}).get("weight", 0.0)
-        new_weight = old_weight + float(holding.weight)  # Decimal lot ağırlıklarını float topla.
-        graph.add_edge(source, target, weight=new_weight)  # Güncel toplam ağırlığı kaydet.
+        edge = graph.get_edge_data(source, target, {})
+        new_weight = edge.get("weight", 0.0) + float(holding.weight)  # Lotları float topla.
+        # Kenarın arkasındaki rapor satırları: ekranda her sayı PDF sayfasına iner (#69, #97).
+        row = (str(holding.extraction_run_id), holding.row_no, holding.page, float(holding.weight))
+        rows = [*edge.get("rows", []), row]
+        graph.add_edge(source, target, weight=new_weight, rows=rows)  # Güncel toplamı kaydet.
 
     for node, data in graph.nodes(data=True):  # Raporu olmayan alt fonları son adımda işaretle.
         data["unresolved"] = data.get("kind") == "fund" and graph.out_degree(node) == 0

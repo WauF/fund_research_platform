@@ -10,6 +10,7 @@ import {
   type Correction,
   type CorrectionInput,
   type DocumentOut,
+  type DocumentFilter,
   type DocumentPage,
   type ExposureResponse,
   type Holding,
@@ -49,8 +50,12 @@ export async function mockedFeatures(): Promise<Feature[]> {
 
 // --- documents ---
 
-export async function listDocuments(limit: number, offset: number): Promise<Result<DocumentPage>> {
-  return (await source("documents")).listDocuments(limit, offset);
+export async function listDocuments(
+  limit: number,
+  offset: number,
+  filter: DocumentFilter = {},
+): Promise<Result<DocumentPage>> {
+  return (await source("documents")).listDocuments(limit, offset, filter);
 }
 
 export async function getDocument(id: number): Promise<Result<DocumentOut>> {

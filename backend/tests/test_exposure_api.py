@@ -495,3 +495,25 @@ def test_exposure_uses_corrected_weight_without_changing_raw_row(client, session
     assert response.json()["exposures"][0]["weight"] == pytest.approx(0.25)
     session.expire_all()
     assert run.holdings[0].weight == Decimal("0.8")
+
+
+def test_every_exposure_names_the_report_rows_behind_it(client, session) -> None:
+    """#69: a leaf opens the rows it was read from, each with its document, run, row and page."""
+    _seed_three_funds(session)
+
+    body = client.get("/funds/FA/exposure").json()
+
+    runs = {row["fund_code"]: row for row in body["inputs"]}
+    aselsan = next(row for row in body["exposures"] if row["key"] == "ISIN:TRAASELS91H2")
+    assert [(r["fund_code"], r["row_no"], r["page"]) for r in aselsan["rows"]] == [
+        ("FB", 1, 1),
+        ("FA", 2, 1),
+    ]
+    assert [r["weight"] for r in aselsan["rows"]] == pytest.approx([0.5, 0.4])
+    first = aselsan["rows"][0]
+    assert first["document_id"] == runs["FB"]["document_id"]
+    assert first["extraction_run_id"] == runs["FB"]["extraction_run_id"]
+    cash = next(row for row in body["exposures"] if row["key"] == "CASH:TRY")
+    assert len(cash["rows"]) == 2  # the deposit and the margin cash of FA, one leaf
+    assert {"kap_url", "published_at", "revision", "text_source"} <= set(body["inputs"][0])
+    assert body["inputs"][0]["kap_url"] is None  # uploaded by hand: no KAP listing

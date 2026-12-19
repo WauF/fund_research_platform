@@ -2,18 +2,21 @@
 
 import hashlib
 from collections.abc import Iterator
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, BinaryIO
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, UploadFile, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
-from storage import documents
+from schemas.holding import Status
+from storage import corrections, documents, extractions
 from storage.db import get_session
+from storage.models import Document, DocumentSource
 from storage.objects import MissingObject, ObjectStore, get_object_store
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -35,6 +38,11 @@ class DocumentOut(BaseModel):
     size_bytes: int
     storage_key: str
     created_at: datetime
+    # What the document is (#98): from its KAP listing, else from its latest extraction.
+    fund_code: str | None = None
+    period_end: date | None = None
+    # The latest run's status after review; None: not extracted yet.
+    latest_status: Status | None = None
 
 
 class DocumentPage(BaseModel):
@@ -44,19 +52,51 @@ class DocumentPage(BaseModel):
     offset: int
 
 
+def _described(session: Session, document: Document) -> DocumentOut:
+    """The document with its fund, period and latest status (#98)."""
+    out = DocumentOut.model_validate(document)
+    source = session.scalars(
+        select(DocumentSource)
+        .where(DocumentSource.document_id == document.id)
+        .order_by(DocumentSource.published_at.desc())
+    ).first()
+    run = extractions.latest_run(session, document.id)
+    record = None
+    if run is not None:
+        record = run.summary or (run.holdings[0] if run.holdings else None)
+    out.fund_code = source.fund_code if source else (record.fund_code if record else None)
+    out.period_end = source.period_end if source else (record.period_end if record else None)
+    out.latest_status = corrections.effective_status(run) if run is not None else None
+    return out
+
+
 @router.get("")
 def list_documents(
     session: Annotated[Session, Depends(get_session)],
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
+    fund_code: Annotated[str | None, Query(pattern=r"^[A-Z0-9]{2,6}$")] = None,
+    needs_review: Annotated[
+        bool, Query(description="Only documents whose latest run still needs review")
+    ] = False,
 ) -> DocumentPage:
-    """Uploaded documents, newest first."""
-    items, total = documents.list_documents(session, limit=limit, offset=offset)
+    """Uploaded documents, newest first, with their fund, period and latest status."""
+    if fund_code is None and not needs_review:
+        items, total = documents.list_documents(session, limit=limit, offset=offset)
+        return DocumentPage(
+            items=[_described(session, d) for d in items], total=total, limit=limit, offset=offset
+        )
+    # A filter on derived fields: the corpus is tens of documents, so filter them here.
+    every, _ = documents.list_documents(session, limit=None, offset=0)
+    described = [_described(session, d) for d in every]
+    matching = [
+        d
+        for d in described
+        if (fund_code is None or d.fund_code == fund_code)
+        and (not needs_review or d.latest_status is Status.NEEDS_REVIEW)
+    ]
     return DocumentPage(
-        items=[DocumentOut.model_validate(d) for d in items],
-        total=total,
-        limit=limit,
-        offset=offset,
+        items=matching[offset : offset + limit], total=len(matching), limit=limit, offset=offset
     )
 
 

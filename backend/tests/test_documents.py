@@ -266,3 +266,51 @@ def test_pdf_missing_from_storage_is_a_server_error(client, s3) -> None:
 
     assert response.status_code == 500
     assert "missing from object storage" in response.json()["detail"]
+
+
+def test_the_list_says_each_documents_fund_period_and_status(client, session_factory) -> None:
+    """#98: the document list shows fund and period, and can show only what needs review."""
+    from datetime import date
+    from decimal import Decimal
+    from uuid import uuid4
+
+    from schemas.holding import AssetType, Holding, ReportKind, WeightBasis
+    from storage import documents, extractions
+
+    def report(session, code: str, marker: str, issues: list[dict]) -> int:
+        document, _ = documents.add_document(
+            session, sha256=marker * 64, original_filename=f"{code}.pdf", size_bytes=1,
+            storage_key=marker,
+        )  # fmt: skip
+        run_id = uuid4()
+        row = Holding(
+            fund_code=code, period_start=date(2026, 9, 1), period_end=date(2026, 9, 30),
+            report_kind=ReportKind.MONTHLY, page=1, quote="q", extraction_run_id=run_id, row_no=1,
+            name="Varlık", asset_type=AssetType.OTHER, value=Decimal(1), weight=Decimal(1),
+            weight_basis=WeightBasis.TOTAL,
+        )  # fmt: skip
+        extractions.save_extraction_run(
+            session, run_id=run_id, document_id=document.id, model="baseline", holdings=[row],
+            summary=None, issues=issues,
+        )  # fmt: skip
+        return document.id
+
+    with session_factory() as session:
+        clean = report(session, "AAA", "1", [])
+        flagged = report(session, "BBB", "2", [{"code": "x", "message": "y", "row_no": 1}])
+        documents.add_document(
+            session, sha256="3" * 64, original_filename="new.pdf", size_bytes=1, storage_key="3"
+        )
+
+    every = client.get("/documents").json()
+    review = client.get("/documents", params={"needs_review": True}).json()
+    one_fund = client.get("/documents", params={"fund_code": "AAA"}).json()
+
+    described = {
+        d["id"]: (d["fund_code"], d["period_end"], d["latest_status"]) for d in every["items"]
+    }
+    assert described[clean] == ("AAA", "2026-09-30", "ok")
+    assert described[flagged] == ("BBB", "2026-09-30", "needs_review")
+    assert (None, None, None) in described.values()  # not extracted yet
+    assert [d["id"] for d in review["items"]] == [flagged] and review["total"] == 1
+    assert [d["id"] for d in one_fund["items"]] == [clean]

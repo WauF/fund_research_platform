@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * List Documents
-         * @description Uploaded documents, newest first.
+         * @description Uploaded documents, newest first, with their fund, period and latest status.
          */
         get: operations["list_documents_documents_get"];
         put?: never;
@@ -322,6 +322,11 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Fund Code */
+            fund_code?: string | null;
+            /** Period End */
+            period_end?: string | null;
+            latest_status?: components["schemas"]["Status"] | null;
         };
         /** DocumentPage */
         DocumentPage: {
@@ -356,6 +361,14 @@ export interface components {
             extraction_run_id: string | null;
             /** Document Id */
             document_id: number | null;
+            /** Kap Url */
+            kap_url?: string | null;
+            /** Published At */
+            published_at?: string | null;
+            /** Revision */
+            revision?: string | null;
+            /** Text Source */
+            text_source?: string | null;
         };
         /** ExposureOut */
         ExposureOut: {
@@ -379,6 +392,11 @@ export interface components {
             weight: number;
             /** Paths */
             paths: components["schemas"]["ExposurePath"][];
+            /**
+             * Rows
+             * @description The report rows the leaf was read from
+             */
+            rows?: components["schemas"]["ExposureRow"][];
         };
         /** ExposureParams */
         ExposureParams: {
@@ -430,6 +448,24 @@ export interface components {
             graph: components["schemas"]["ExposureGraph"] | null;
             analytics: components["schemas"]["ExposureAnalytics"];
             overlap: components["schemas"]["FundOverlapOut"] | null;
+        };
+        /**
+         * ExposureRow
+         * @description One report row behind an exposure: open it on the review screen, at its PDF page (#69).
+         */
+        ExposureRow: {
+            /** Fund Code */
+            fund_code: string;
+            /** Document Id */
+            document_id: number | null;
+            /** Extraction Run Id */
+            extraction_run_id: string;
+            /** Row No */
+            row_no: number;
+            /** Page */
+            page: number;
+            /** Weight */
+            weight: number;
         };
         /** FundOverlapOut */
         FundOverlapOut: {
@@ -779,6 +815,9 @@ export interface operations {
             query?: {
                 limit?: number;
                 offset?: number;
+                fund_code?: string | null;
+                /** @description Only documents whose latest run still needs review */
+                needs_review?: boolean;
             };
             header?: never;
             path?: never;

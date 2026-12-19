@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from exposure.analytics import (
@@ -40,6 +41,23 @@ class ExposureInput(BaseModel):
     period_end: str | None
     extraction_run_id: str | None
     document_id: int | None
+    # Where the report came from (#69): its KAP disclosure and when it was published there,
+    # whether it corrects an earlier report, and how its text was read (pdfplumber or ocr: ...).
+    kap_url: str | None = None
+    published_at: datetime | None = None
+    revision: str | None = None
+    text_source: str | None = None
+
+
+class ExposureRow(BaseModel):
+    """One report row behind an exposure: open it on the review screen, at its PDF page (#69)."""
+
+    fund_code: str
+    document_id: int | None
+    extraction_run_id: str
+    row_no: int
+    page: int
+    weight: float  # the row's weight in its own fund's report
 
 
 class ExposurePath(BaseModel):
@@ -57,6 +75,9 @@ class ExposureOut(BaseModel):
     currency: str | None
     weight: float
     paths: list[ExposurePath]
+    rows: list[ExposureRow] = Field(
+        default_factory=list, description="The report rows the leaf was read from"
+    )
 
 
 class UnresolvedFund(BaseModel):
@@ -147,6 +168,26 @@ def _node_label(inputs: ExposureGraphInput, key: str) -> str:
     return key.split(":", 1)[-1]
 
 
+def _source_rows(inputs: ExposureGraphInput, key: str) -> list[ExposureRow]:
+    """The report rows on the edges into a leaf (or into a fund that wasn't opened)."""
+    runs = {str(report.run_id): report for report in inputs.reports.values()}
+    found = []
+    for source, _, data in inputs.graph.in_edges(key, data=True):
+        for run_id, row_no, page, weight in data.get("rows", []):
+            report = runs.get(run_id)
+            found.append(
+                ExposureRow(
+                    fund_code=source.removeprefix("FUND:"),
+                    document_id=report.document_id if report else None,
+                    extraction_run_id=run_id,
+                    row_no=row_no,
+                    page=page,
+                    weight=weight,
+                )
+            )
+    return sorted(found, key=lambda row: (-abs(row.weight), row.fund_code, row.row_no))
+
+
 def _exposures(inputs: ExposureGraphInput, result: LookThroughResult) -> list[ExposureOut]:
     rows = []
     for raw_key, weight in result.exposures.items():
@@ -173,6 +214,7 @@ def _exposures(inputs: ExposureGraphInput, result: LookThroughResult) -> list[Ex
                     ExposurePath(path=path, weight=path_weight)
                     for path, path_weight in result.contributions[raw_key]
                 ],
+                rows=_source_rows(inputs, key),
             )
         )
     return sorted(rows, key=lambda row: (-abs(row.weight), row.key))
@@ -218,6 +260,10 @@ def _inputs(inputs: ExposureGraphInput, root_code: str) -> list[ExposureInput]:
                 period_end=report.period_end.isoformat() if report else None,
                 extraction_run_id=str(report.run_id) if report else None,
                 document_id=report.document_id if report else None,
+                kap_url=report.kap_url if report else None,
+                published_at=report.published_at if report else None,
+                revision=report.revision if report else None,
+                text_source=report.text_source if report else None,
             )
         )
     return rows

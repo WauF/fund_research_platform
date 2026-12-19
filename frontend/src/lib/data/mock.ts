@@ -19,6 +19,7 @@ import {
   type Correction,
   type CorrectionInput,
   type DocumentOut,
+  type DocumentFilter,
   type DocumentPage,
   type ExposureResponse,
   type HoldingsOut,
@@ -83,11 +84,27 @@ function newestFirst<T extends { created_at: string }>(items: T[]): T[] {
   return [...items].sort((a, b) => b.created_at.localeCompare(a.created_at));
 }
 
-export async function listDocuments(limit: number, offset: number): Promise<Result<DocumentPage>> {
-  const sorted = [...documents].sort(
-    (a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id,
-  );
-  return ok({ items: sorted.slice(offset, offset + limit), total: sorted.length, limit, offset });
+export async function listDocuments(
+  limit: number,
+  offset: number,
+  filter: DocumentFilter = {},
+): Promise<Result<DocumentPage>> {
+  // The mock documents carry fund and period from their holdings files (#98).
+  const described = documents.map((document) => {
+    const run = runsByDocument[document.id]?.[0];
+    const record = run ? holdingsByRun[run.id]?.summary ?? holdingsByRun[run.id]?.holdings[0] : undefined;
+    return {
+      ...document,
+      fund_code: record?.fund_code ?? null,
+      period_end: record?.period_end ?? null,
+      latest_status: run?.effective_status ?? null,
+    };
+  });
+  const matching = described
+    .filter((item) => !filter.fundCode || item.fund_code === filter.fundCode)
+    .filter((item) => !filter.needsReview || item.latest_status === "needs_review")
+    .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id);
+  return ok({ items: matching.slice(offset, offset + limit), total: matching.length, limit, offset });
 }
 
 export async function getDocument(id: number): Promise<Result<DocumentOut>> {

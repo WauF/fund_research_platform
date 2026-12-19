@@ -11,7 +11,7 @@
           "documents"
         ],
         "summary": "List Documents",
-        "description": "Uploaded documents, newest first.",
+        "description": "Uploaded documents, newest first, with their fund, period and latest status.",
         "operationId": "list_documents_documents_get",
         "parameters": [
           {
@@ -36,6 +36,35 @@
               "default": 0,
               "title": "Offset"
             }
+          },
+          {
+            "name": "fund_code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Z0-9]{2,6}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fund Code"
+            }
+          },
+          {
+            "name": "needs_review",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Only documents whose latest run still needs review",
+              "default": false,
+              "title": "Needs Review"
+            },
+            "description": "Only documents whose latest run still needs review"
           }
         ],
         "responses": {
@@ -940,6 +969,39 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "fund_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fund Code"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "latest_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Status"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -1062,6 +1124,51 @@
               }
             ],
             "title": "Document Id"
+          },
+          "kap_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kap Url"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "text_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text Source"
           }
         },
         "type": "object",
@@ -1145,6 +1252,14 @@
             },
             "type": "array",
             "title": "Paths"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ExposureRow"
+            },
+            "type": "array",
+            "title": "Rows",
+            "description": "The report rows the leaf was read from"
           }
         },
         "type": "object",
@@ -1359,6 +1474,52 @@
           "overlap"
         ],
         "title": "ExposureResponse"
+      },
+      "ExposureRow": {
+        "properties": {
+          "fund_code": {
+            "type": "string",
+            "title": "Fund Code"
+          },
+          "document_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id"
+          },
+          "extraction_run_id": {
+            "type": "string",
+            "title": "Extraction Run Id"
+          },
+          "row_no": {
+            "type": "integer",
+            "title": "Row No"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "weight": {
+            "type": "number",
+            "title": "Weight"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fund_code",
+          "document_id",
+          "extraction_run_id",
+          "row_no",
+          "page",
+          "weight"
+        ],
+        "title": "ExposureRow",
+        "description": "One report row behind an exposure: open it on the review screen, at its PDF page (#69)."
       },
       "FundOverlapOut": {
         "properties": {
