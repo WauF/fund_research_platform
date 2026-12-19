@@ -219,6 +219,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/funds/{fund_code}/risk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Fund Risk
+         * @description Weekly TL risk of the leaves that have returns. Never the fund's total risk.
+         */
+        get: operations["get_fund_risk_funds__fund_code__risk_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -695,6 +715,107 @@ export interface components {
             period_end: string;
             /** Row No */
             row_no: number;
+        };
+        /** RiskCorrelation */
+        RiskCorrelation: {
+            /** Items */
+            items: components["schemas"]["RiskCorrelationItem"][];
+            /** Values */
+            values: number[][];
+        };
+        /** RiskCorrelationItem */
+        RiskCorrelationItem: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Weight */
+            weight: number;
+            /** Proxy For */
+            proxy_for: string | null;
+            /** Members */
+            members: number;
+        };
+        /**
+         * RiskCoverage
+         * @description Shares of the fund's absolute look-through weight; they add up to 1.
+         */
+        RiskCoverage: {
+            /** Observed */
+            observed: number;
+            /** Proxy */
+            proxy: number;
+            /** None */
+            none: number;
+        };
+        /** RiskExcludedOut */
+        RiskExcludedOut: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Weight */
+            weight: number;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "no_series" | "short" | "constant";
+        };
+        /** RiskLeafOut */
+        RiskLeafOut: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Weight */
+            weight: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "observed" | "proxy";
+            /** Source */
+            source: string;
+            /** Proxy For */
+            proxy_for: string | null;
+            /** Volatility */
+            volatility: number;
+            /** Contribution */
+            contribution: number;
+            /** Share */
+            share: number | null;
+        };
+        /** RiskResponse */
+        RiskResponse: {
+            /** Root Fund */
+            root_fund: string;
+            /** Reference Date */
+            reference_date: string | null;
+            /** As Of */
+            as_of: string | null;
+            /** Start */
+            start: string | null;
+            /** End */
+            end: string | null;
+            /** Weeks */
+            weeks: number;
+            /** Variance */
+            variance: number | null;
+            /** Volatility */
+            volatility: number | null;
+            /** Annual Volatility */
+            annual_volatility: number | null;
+            coverage: components["schemas"]["RiskCoverage"];
+            /** Leaves */
+            leaves: components["schemas"]["RiskLeafOut"][];
+            /** Excluded */
+            excluded: components["schemas"]["RiskExcludedOut"][];
+            correlation: components["schemas"]["RiskCorrelation"];
+            /** Source */
+            source: string;
+            /** Warnings */
+            warnings: string[];
         };
         /** RunOut */
         RunOut: {
@@ -1226,6 +1347,53 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    get_fund_risk_funds__fund_code__risk_get: {
+        parameters: {
+            query?: {
+                weeks?: number;
+            };
+            header?: never;
+            path: {
+                fund_code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskResponse"];
+                };
+            };
+            /** @description No reviewed report for the fund */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The return data isn't there */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
