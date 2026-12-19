@@ -205,6 +205,11 @@ Tüm uç noktalar ve şemalar: `http://localhost:8000/docs` (OpenAPI).
 | `GET /documents/{id}` | Tek doküman, yoksa `404` |
 | `GET /documents/{id}/runs` | Dokümanın tüm run'ları, en yenisi önce (`raw_output` hariç) |
 | `GET /documents/{id}/holdings` | Bir run'ın özeti ve satırları |
+| `GET /documents/{id}/pdf` | Saklanan PDF'in kendisi (`application/pdf`); KAP'ın sarmalı varsa çıkarılmış hâli (karar 0011). İnceleme ekranının PDF paneli bunu okur. |
+| `GET /documents/{id}/runs/{run_id}/corrections` | Run'ın bütün düzeltme ve çözüm kararları, en eskisi önce |
+| `POST /documents/{id}/runs/{run_id}/holdings/{row_no}/corrections` | Bir satırın bir alanını düzeltir (`field`, `value`, `note`, `created_by`); `201` |
+| `POST /documents/{id}/runs/{run_id}/holdings/{row_no}/resolutions` | Satırın sorunlarını notla "incelendi" yapar, değer değişmez; sorun yoksa `409` |
+| `POST /documents/{id}/runs/{run_id}/resolutions` | Raporun rapor düzeyindeki sorunlarını notla "incelendi" yapar; sorun yoksa `409` |
 | `GET /funds/{kod}/exposure` | Doğrulanmış run'lardan look-through, graf, matris kontrolü ve HHI |
 
 `GET /documents/{id}/holdings` parametreleri:
@@ -214,9 +219,22 @@ Tüm uç noktalar ve şemalar: `http://localhost:8000/docs` (OpenAPI).
 | `run_id` | — | Belirli bir run. Başka bir dokümana aitse `404`. |
 | `only_ok` | `false` | `true` ise `needs_review` run'ları atlanır |
 | `status` | — | Sadece bu durumdaki satırlar (`ok` / `needs_review`). `holding_count` yine run'ın tamamını sayar. |
+| `effective` | `false` | `true` ise kayıtlar inceleme sonrası hâliyle döner: düzeltilen alanlar yeni değerleriyle, çözülen kayıtlar `ok`. `false` ise çıkarıldığı gibi. |
 
-Varsayılan olarak **en son run** döner, inceleme gerektirse bile. `run.status` alanına bak
-(karar 0008).
+Varsayılan olarak **en son run** döner, inceleme gerektirse bile. `run.status` doğrulamanın
+dediğidir; `run.effective_status` inceleme sonrası durumdur ve look-through buna bakar (karar
+0008, #33). Düzeltmeler ham satırı değiştirmez: ham değeri görmek için `effective=false`, kararları
+görmek için `.../corrections`.
+
+Düzeltme ve çözüm gövdeleri (her ikisi de `note` en az 3, `created_by` 2–64 karakter ister):
+
+```json
+POST .../holdings/6/corrections  {"field": "weight", "value": "0.0002", "note": "PDF'te 0,02 basılmış", "created_by": "Akif"}
+POST .../holdings/263/resolutions {"note": "KAP basım hatası: FTD sütunu tutarlı", "created_by": "Akif"}
+```
+
+`value` API biçimindedir: ondalık nokta, ağırlık kesir ve satırın kendi `weight_basis`'inde,
+`asset_type` enum değeri. Geçersiz değer (ör. check digit'i tutmayan ISIN) `422`.
 
 `GET /funds/{kod}/exposure` parametreleri:
 
@@ -246,6 +264,7 @@ satırlar HHI'ya girmez; HHI yalnız enstrümanlar üzerinden hesaplanır.
     "model": "baseline",
     "prompt_version": null,
     "status": "ok",
+    "effective_status": "ok",
     "issues": [],
     "holding_count": 23,
     "created_at": "2026-11-28T14:26:22.300818"
@@ -334,5 +353,5 @@ karar 0008). API'de `RunOut.effective_status` ve `GET .../holdings?effective=tru
 
 | Konu | Sorumlu | Etkisi |
 |---|---|---|
-| **Exposure snapshot'ları** — API cevabının hangi koşulda kalıcı snapshot'a yazılacağı | Yusuf Eren + Ahmet Emre | Geçmiş sonuçların saklanması |
+| **Exposure snapshot'ları** — öneri #110'da: kullanıcı istediğinde, sonucun ve kullandığı run/karar/kaynakların tek bir JSON dokümanı olarak nesne deposuna yazılması | Yusuf Eren + Ahmet Emre | Geçmiş sonuçların saklanması |
 | **Karar 0008'in onayı** | Akif + Yusuf Eren | Run seçimi kuralı |
