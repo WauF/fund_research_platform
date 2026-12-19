@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import { ExposureExplorer } from "@/components/exposure/ExposureExplorer";
 import { PeriodSelect } from "@/components/exposure/PeriodSelect";
+import { SnapshotForm } from "@/components/snapshots/SnapshotForm";
 import { DataError, Notice } from "@/components/Notice";
 import { PercentBar } from "@/components/PercentBar";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -93,6 +94,12 @@ async function FundExposure({ params, searchParams }: Props) {
             <span className="font-mono">{exposure.root_fund}</span>
             <StatusBadge status={exposure.status} />
           </h1>
+          <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
+            <SnapshotForm code={exposure.root_fund} asOf={asOf ?? null} />
+            <Link href={`/funds/${exposure.root_fund}/snapshots`} className="text-sky-700 hover:underline">
+              Snapshot&apos;lar
+            </Link>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">

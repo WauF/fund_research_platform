@@ -23,6 +23,9 @@ import {
   type ExposureOptions,
   type ExposureResponse,
   type FundPeriods,
+  type Snapshot,
+  type SnapshotInput,
+  type SnapshotSummary,
   type HoldingsOut,
   type HoldingsQuery,
   type PdfFile,
@@ -227,4 +230,40 @@ export async function getFundPeriods(fundCode: string): Promise<Result<FundPerio
       ? [{ period_end: root.period_end, document_id: root.document_id, extraction_run_id: root.extraction_run_id }]
       : [];
   return ok({ fund_code: fundCode, periods });
+}
+
+// --- snapshots (#93): kept in memory, from the exposure mock ---
+
+const snapshotStore: Snapshot[] = [];
+
+export async function saveSnapshot(fundCode: string, input: SnapshotInput): Promise<Result<Snapshot>> {
+  const exposure = exposures[fundCode];
+  if (!exposure) return notFound(`no exposure for fund ${fundCode}`);
+  const now = new Date();
+  const snapshot: Snapshot = {
+    id: `${now.toISOString().replace(/[-:.]/g, "").slice(0, 15)}000000Z-${String(snapshotStore.length).padStart(6, "0")}`,
+    fund_code: fundCode,
+    created_at: now.toISOString(),
+    note: input.note,
+    created_by: input.created_by,
+    code_version: "mock",
+    as_of: input.as_of ?? null,
+    reference_date: exposure.reference_date,
+    total: exposure.total,
+    coverage: exposure.coverage,
+    cutoff: input.cutoff ?? 0.0005,
+    runs: [],
+    result: { ...exposure, graph: null },
+  };
+  snapshotStore.push(snapshot);
+  return ok(snapshot);
+}
+
+export async function listSnapshots(fundCode: string): Promise<Result<SnapshotSummary[]>> {
+  return ok(snapshotStore.filter((item) => item.fund_code === fundCode).reverse());
+}
+
+export async function getSnapshot(fundCode: string, snapshotId: string): Promise<Result<Snapshot>> {
+  const found = snapshotStore.find((item) => item.fund_code === fundCode && item.id === snapshotId);
+  return found ? ok(found) : notFound(`snapshot ${snapshotId} not found`);
 }

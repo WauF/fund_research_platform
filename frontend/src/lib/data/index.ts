@@ -14,6 +14,9 @@ import {
   type ExposureOptions,
   type ExposureResponse,
   type FundPeriods,
+  type Snapshot,
+  type SnapshotInput,
+  type SnapshotSummary,
   type Holding,
   type HoldingsOut,
   type HoldingsQuery,
@@ -38,6 +41,9 @@ type Implementation = Pick<
   | "listCorrections"
   | "getExposure"
   | "getFundPeriods"
+  | "saveSnapshot"
+  | "listSnapshots"
+  | "getSnapshot"
 >;
 
 async function source(feature: Feature): Promise<Implementation> {
@@ -159,4 +165,18 @@ export async function getFundPeriods(fundCode: string): Promise<Result<FundPerio
 /** DEFAULT_AS_OF, or null: the exposure screen then opens on the newest report. */
 export async function defaultAsOf(): Promise<string | null> {
   return (await getConfig()).defaultAsOf;
+}
+
+// --- saved results (#93); they belong to the exposure feature ---
+
+export async function saveSnapshot(fundCode: string, input: SnapshotInput): Promise<Result<Snapshot>> {
+  return (await source("exposure")).saveSnapshot(fundCode, input);
+}
+
+export async function listSnapshots(fundCode: string): Promise<Result<SnapshotSummary[]>> {
+  return (await source("exposure")).listSnapshots(fundCode);
+}
+
+export async function getSnapshot(fundCode: string, snapshotId: string): Promise<Result<Snapshot>> {
+  return (await source("exposure")).getSnapshot(fundCode, snapshotId);
 }
