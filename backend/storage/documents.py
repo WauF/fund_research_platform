@@ -15,8 +15,10 @@ def get_document(session: Session, document_id: int) -> Document | None:
     return session.get(Document, document_id)
 
 
-def list_documents(session: Session, *, limit: int, offset: int = 0) -> tuple[list[Document], int]:
-    """A page of documents, newest first, and the total count."""
+def list_documents(
+    session: Session, *, limit: int | None, offset: int = 0
+) -> tuple[list[Document], int]:
+    """A page of documents, newest first, and the total count. limit None: all of them."""
     total = session.scalar(select(func.count()).select_from(Document)) or 0
     page = session.scalars(
         select(Document).order_by(Document.id.desc()).limit(limit).offset(offset)

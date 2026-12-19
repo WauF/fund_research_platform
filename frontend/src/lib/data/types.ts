@@ -6,6 +6,9 @@ type Schemas = components["schemas"];
 
 export type DocumentOut = Schemas["DocumentOut"];
 export type DocumentPage = Schemas["DocumentPage"];
+/** GET /documents filters (#98). */
+export type DocumentFilter = { fundCode?: string; needsReview?: boolean };
+export type ExposureRow = Schemas["ExposureRow"];
 export type RunOut = Schemas["RunOut"];
 export type IssueOut = Schemas["IssueOut"];
 export type Holding = Schemas["Holding"];

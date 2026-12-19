@@ -3,6 +3,7 @@
 // Exposures table and graph (SPEC-0004, REQ-32, REQ-35). A click on a row shows its paths; a
 // click on a graph node selects the same row.
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { Fragment, useMemo, useState } from "react";
 
 import { PercentBar } from "@/components/PercentBar";
@@ -126,6 +127,7 @@ export function ExposureExplorer({ exposures, graph }: { exposures: Exposure[]; 
                               </li>
                             ))}
                           </ul>
+                          {item.rows && item.rows.length > 0 && <SourceRows rows={item.rows} />}
                         </td>
                       </tr>
                     )}
@@ -167,6 +169,45 @@ export function ExposureExplorer({ exposures, graph }: { exposures: Exposure[]; 
           <GraphPlaceholder text="Graf verisi yok" />
         )}
       </section>
+    </div>
+  );
+}
+
+// The report rows a leaf was read from (#69): each opens on the review screen with its PDF page.
+const ROWS_SHOWN = 12;
+
+function SourceRows({ rows }: { rows: NonNullable<Exposure["rows"]> }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? rows : rows.slice(0, ROWS_SHOWN);
+  return (
+    <div className="mt-2">
+      <p className="mb-1 text-xs text-zinc-500">Kaynak satırlar ({rows.length})</p>
+      <ul className="flex flex-wrap gap-1.5">
+        {shown.map((row) => (
+          <li key={`${row.extraction_run_id}:${row.row_no}`}>
+            {row.document_id !== null ? (
+              <Link
+                href={`/documents/${row.document_id}?run=${row.extraction_run_id}&row=${row.row_no}`}
+                className="inline-block rounded border border-zinc-200 bg-white px-1.5 py-0.5 text-xs hover:border-sky-300 hover:bg-sky-50"
+                title={`${row.fund_code} raporunun ${row.row_no}. satırı, sayfa ${row.page}: kendi fonunda ${formatWeightPrecise(row.weight)}`}
+              >
+                <span className="font-mono font-semibold">{row.fund_code}</span> · satır {row.row_no} · s. {row.page}
+              </Link>
+            ) : (
+              <span className="text-xs text-zinc-500">
+                {row.fund_code} · satır {row.row_no}
+              </span>
+            )}
+          </li>
+        ))}
+        {!all && rows.length > ROWS_SHOWN && (
+          <li>
+            <button type="button" onClick={() => setAll(true)} className="text-xs text-sky-700 hover:underline">
+              +{rows.length - ROWS_SHOWN} satır daha
+            </button>
+          </li>
+        )}
+      </ul>
     </div>
   );
 }

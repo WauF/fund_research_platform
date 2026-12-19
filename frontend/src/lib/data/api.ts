@@ -8,6 +8,7 @@ import {
   type Correction,
   type CorrectionInput,
   type DocumentOut,
+  type DocumentFilter,
   type DocumentPage,
   type ExposureResponse,
   type HoldingsOut,
@@ -87,8 +88,15 @@ async function json<T>(path: string, init?: RequestInit): Promise<Result<T>> {
   }
 }
 
-export function listDocuments(limit: number, offset: number): Promise<Result<DocumentPage>> {
-  return json(`/documents?limit=${limit}&offset=${offset}`);
+export function listDocuments(
+  limit: number,
+  offset: number,
+  filter: DocumentFilter = {},
+): Promise<Result<DocumentPage>> {
+  const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  if (filter.fundCode) params.set("fund_code", filter.fundCode);
+  if (filter.needsReview) params.set("needs_review", "true");
+  return json(`/documents?${params}`);
 }
 
 export function getDocument(id: number): Promise<Result<DocumentOut>> {

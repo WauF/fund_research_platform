@@ -7,6 +7,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { UploadForm } from "@/components/UploadForm";
 import { listDocuments, listRuns, type DocumentOut, type Result, type RunOut } from "@/lib/data";
 import { formatDate } from "@/lib/format";
+import { firstParam, query } from "@/lib/url";
 
 const PAGE_SIZE = 50;
 
@@ -32,23 +33,43 @@ function parseOffset(value: string | string[] | undefined): number {
   return Number.isInteger(number) && number > 0 ? number : 0;
 }
 
+type Filter = { review?: string; fund?: string };
+
 async function DocumentTable({ searchParams }: { searchParams: PageProps<"/">["searchParams"] }) {
-  const offset = parseOffset((await searchParams).offset);
-  const page = await listDocuments(PAGE_SIZE, offset);
+  const search = await searchParams;
+  const offset = parseOffset(search.offset);
+  // The filter is in the URL, so a link to "what needs review" works (#98).
+  const fundText = firstParam(search.fund)?.trim().toUpperCase() ?? "";
+  const fund = /^[A-Z0-9]{2,6}$/.test(fundText) ? fundText : undefined;
+  const review = firstParam(search.review) === "1" ? "1" : undefined;
+  const filter: Filter = { review, fund };
+  const page = await listDocuments(PAGE_SIZE, offset, { fundCode: fund, needsReview: review === "1" });
   if (!page.ok) return <DataError what="Dokümanlar" message={page.message} />;
 
   const { items, total } = page.data;
+  const filters = <Filters filter={filter} />;
+  if (total === 0 && (fund || review)) {
+    return (
+      <div className="space-y-3">
+        {filters}
+        <Notice title="Bu filtreye uyan doküman yok" />
+      </div>
+    );
+  }
   if (total === 0) return <Notice title="Henüz doküman yok">Bir KAP raporu (PDF) yükleyerek başlayın.</Notice>;
 
   const runs = await Promise.all(items.map((item) => listRuns(item.id)));
 
   return (
     <div className="space-y-3">
+      {filters}
       <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-zinc-200 bg-zinc-50 text-xs uppercase tracking-wide text-zinc-500">
             <tr>
               <th className="px-3 py-2">#</th>
+              <th className="px-3 py-2">Fon</th>
+              <th className="px-3 py-2">Dönem sonu</th>
               <th className="px-3 py-2">Dosya adı</th>
               <th className="px-3 py-2">Yükleme tarihi</th>
               <th className="px-3 py-2">Son çıkarım</th>
@@ -64,7 +85,7 @@ async function DocumentTable({ searchParams }: { searchParams: PageProps<"/">["s
           </tbody>
         </table>
       </div>
-      <Paging offset={offset} total={total} shown={items.length} />
+      <Paging offset={offset} total={total} shown={items.length} filter={filter} />
     </div>
   );
 }
@@ -120,6 +141,8 @@ function DocumentRow({ document, runs }: { document: DocumentOut; runs: Result<R
   return (
     <tr className="hover:bg-zinc-50">
       <td className={`${cell} tabular-nums text-zinc-500`}>{link(document.id)}</td>
+      <td className={`${cell} font-mono font-semibold`}>{link(document.fund_code ?? "—")}</td>
+      <td className={`${cell} tabular-nums`}>{link(document.period_end ? formatDate(document.period_end) : "—")}</td>
       <td className={`${cell} font-medium`}>{link(document.original_filename, "text-sky-700 hover:underline")}</td>
       <td className={`${cell} tabular-nums`}>{link(formatDate(document.created_at))}</td>
       {runCells}
@@ -127,7 +150,42 @@ function DocumentRow({ document, runs }: { document: DocumentOut; runs: Result<R
   );
 }
 
-function Paging({ offset, total, shown }: { offset: number; total: number; shown: number }) {
+function Filters({ filter }: { filter: Filter }) {
+  const chip = (active: boolean) =>
+    `rounded-full border px-3 py-1 ${active ? "border-zinc-900 bg-zinc-900 text-white" : "border-zinc-300 bg-white hover:bg-zinc-100"}`;
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      <Link className={chip(!filter.review)} href={`/${query({ fund: filter.fund })}`}>
+        Tümü
+      </Link>
+      <Link className={chip(filter.review === "1")} href={`/${query({ fund: filter.fund, review: "1" })}`}>
+        İnceleme bekleyen
+      </Link>
+      <form method="get" className="ml-2 flex items-center gap-2">
+        {filter.review && <input type="hidden" name="review" value={filter.review} />}
+        <label htmlFor="fund-filter" className="text-zinc-600">
+          Fon
+        </label>
+        <input
+          id="fund-filter"
+          name="fund"
+          defaultValue={filter.fund ?? ""}
+          placeholder="IRF"
+          pattern="[A-Za-z0-9]{2,6}"
+          className="w-24 rounded-md border border-zinc-300 bg-white px-2 py-1 font-mono text-sm uppercase"
+        />
+        <button className="rounded-md border border-zinc-300 bg-white px-2 py-1 hover:bg-zinc-100">Süz</button>
+        {filter.fund && (
+          <Link href={`/${query({ review: filter.review })}`} className="text-zinc-600 hover:underline">
+            Temizle
+          </Link>
+        )}
+      </form>
+    </div>
+  );
+}
+
+function Paging({ offset, total, shown, filter }: { offset: number; total: number; shown: number; filter: Filter }) {
   if (total <= PAGE_SIZE) return null;
   const previous = Math.max(0, offset - PAGE_SIZE);
   const next = offset + PAGE_SIZE;
@@ -136,7 +194,7 @@ function Paging({ offset, total, shown }: { offset: number; total: number; shown
   return (
     <div className="flex items-center gap-3 text-sm">
       {offset > 0 ? (
-        <Link className={button} href={previous === 0 ? "/" : `/?offset=${previous}`}>
+        <Link className={button} href={`/${query({ ...filter, offset: previous || undefined })}`}>
           ← Önceki
         </Link>
       ) : (
@@ -146,7 +204,7 @@ function Paging({ offset, total, shown }: { offset: number; total: number; shown
         {offset + 1}–{offset + shown} / {total}
       </span>
       {next < total ? (
-        <Link className={button} href={`/?offset=${next}`}>
+        <Link className={button} href={`/${query({ ...filter, offset: next })}`}>
           Sonraki →
         </Link>
       ) : (

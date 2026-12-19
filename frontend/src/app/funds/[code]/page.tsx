@@ -7,8 +7,9 @@ import { DataError, Notice } from "@/components/Notice";
 import { PercentBar } from "@/components/PercentBar";
 import { StatusBadge } from "@/components/StatusBadge";
 import { getExposure, type ExposureAnalytics, type FundOverlap } from "@/lib/data";
-import { formatDate, formatPercent, formatWeight, formatWeightPrecise, parseFundCodeInput } from "@/lib/format";
+import { formatDate, formatDateTime, formatPercent, formatWeight, formatWeightPrecise, parseFundCodeInput } from "@/lib/format";
 import { UNRESOLVED_REASON_LABELS, WEIGHT_BASIS_LABELS } from "@/lib/labels";
+import { query } from "@/lib/url";
 
 type Props = PageProps<"/funds/[code]">;
 
@@ -205,6 +206,7 @@ async function FundExposure({ params, searchParams }: Props) {
                 <tr>
                   <th className="px-3 py-2 font-medium">Fon kodu</th>
                   <th className="px-3 py-2 font-medium">Dönem sonu</th>
+                  <th className="px-3 py-2 font-medium">KAP</th>
                   <th className="px-3 py-2 font-medium">Çıkarım</th>
                 </tr>
               </thead>
@@ -213,7 +215,10 @@ async function FundExposure({ params, searchParams }: Props) {
                   <tr key={input.fund_code}>
                     <td className="px-3 py-1.5 font-mono">
                       {input.document_id !== null ? (
-                        <Link href={`/documents/${input.document_id}`} className="font-semibold text-sky-700 hover:underline">
+                        <Link
+                          href={`/documents/${input.document_id}${query({ run: input.extraction_run_id })}`}
+                          className="font-semibold text-sky-700 hover:underline"
+                        >
                           {input.fund_code}
                         </Link>
                       ) : (
@@ -223,8 +228,28 @@ async function FundExposure({ params, searchParams }: Props) {
                     <td className="px-3 py-1.5 tabular-nums">
                       {input.period_end ? formatDate(input.period_end) : <span className="text-zinc-400">Rapor yok</span>}
                     </td>
+                    <td className="px-3 py-1.5 text-xs">
+                      {input.kap_url ? (
+                        <a href={input.kap_url} target="_blank" rel="noreferrer" className="text-sky-700 hover:underline">
+                          {input.published_at ? formatDateTime(input.published_at) : "bildirim"}
+                        </a>
+                      ) : input.document_id !== null ? (
+                        <span className="text-zinc-400">elle yüklendi</span>
+                      ) : null}
+                      {input.revision === "correction" && (
+                        <span className="ml-2 rounded border border-amber-300 bg-amber-50 px-1 text-amber-900">düzeltilmiş rapor</span>
+                      )}
+                    </td>
                     <td className="px-3 py-1.5 font-mono text-xs text-zinc-600">
                       {input.extraction_run_id ? input.extraction_run_id.slice(0, 8) : "—"}
+                      {input.text_source?.startsWith("ocr") && (
+                        <span
+                          className="ml-2 rounded border border-zinc-300 px-1 font-sans text-zinc-700"
+                          title={input.text_source}
+                        >
+                          OCR ile okundu
+                        </span>
+                      )}
                     </td>
                   </tr>
                 ))}

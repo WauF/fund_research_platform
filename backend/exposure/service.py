@@ -33,6 +33,10 @@ class SelectedReport:
     published_at: datetime | None  # KAP'ta yayımlanma; elle yüklenen dokümanda yok
     holdings: tuple[Holding, ...]
     summary: ReportSummary | None
+    # Kaynak bilgisi (#69): KAP bildirimi, düzeltilmiş rapor mu, metin OCR'la mı okundu.
+    kap_url: str | None = None
+    revision: str | None = None
+    text_source: str | None = None
 
 
 @dataclass(frozen=True)
@@ -100,6 +104,9 @@ def _reports_for_fund(session: Session, fund_code: str) -> list[SelectedReport]:
                 published_at=_utc(source.published_at) if source else None,
                 holdings=holdings,
                 summary=view.summary,
+                kap_url=source.url if source else None,
+                revision=source.revision.value if source else None,
+                text_source=run.text_source,
             )
         )
     return reports
