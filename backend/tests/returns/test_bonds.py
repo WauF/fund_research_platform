@@ -36,6 +36,8 @@ def test_the_name_says_what_the_bond_is(name, rate_name, kind, coupons):
 def test_dates_are_read_from_both_spellings():
     bond = parse_bond("X", "TRT1 (2017-03-08/2027-02-24) Deger (121T2)", None)
     assert (bond.issued, bond.matures) == (date(2017, 3, 8), date(2027, 2, 24))
+    old = parse_bond("X", "TRT1 (14-08-2013/02-08-2023) Deger (121T2D)", None)
+    assert (old.issued, old.matures) == (date(2013, 8, 14), date(2023, 8, 2))
     assert parse_bond("X", "a name we don't know", None) is None
 
 
@@ -85,6 +87,16 @@ def test_a_coupon_sized_drop_on_another_day_is_refused():
     bond = parse_bond("X", "TRT190728T18 ( 26.07.2023 19.07.2028 ) Değer (61T2)", None)
     with pytest.raises(CouponMismatch, match="none is due"):
         total_return_index(bond, daily("2026-06-01", 81.0, 72.5), daily("2026-06-01", 8.65, 8.65))
+
+
+def test_a_crash_is_not_taken_for_a_coupon_once_the_schedule_is_proven():
+    """24.03.2026: TRT131032T13 fell 48.946 -> 45.496, more than half its 5.20 coupon."""
+    bond = parse_bond("X", "TRT131032T13 ( 26.10.2022 13.10.2032 ) Değer (121T2)", None)
+    coupon_day = next(d for d in bond.coupon_days() if d > date(2025, 9, 1))
+    values = {coupon_day - timedelta(days=1): 52.0, coupon_day: 47.0}
+    values |= {date(2026, 3, 23): 48.946, date(2026, 3, 24): 45.496}
+    index = total_return_index(bond, values, {coupon_day - timedelta(days=1): 5.2})
+    assert index[date(2026, 3, 24)] / index[date(2026, 3, 23)] == pytest.approx(45.496 / 48.946)
 
 
 def test_a_bad_day_in_the_market_stays_a_loss():

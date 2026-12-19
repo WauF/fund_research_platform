@@ -48,14 +48,17 @@ içinde; getiri gösteren ekran ve rapor da kaynağı yazmalı.
 - **TEFAS fon fiyatları:** `/api/` robots.txt ile kapalı; yaprakların değil fonların getirisi.
 
 ## Sonuçları
-- Kapsam (IRF, 30.09.2026; etiketler gerçek, fiyatlar henüz inmedi): `observed` %4,8, `proxy` %82,0,
+- Kapsam (IRF, 30.09.2026, 19.12.2026'da inen veriyle): `observed` %4,8, `proxy` %82,0,
   `none` %13,2. `none`'ın neredeyse hepsi bankadaki para ve alacak gibi fon düzeyi kalemler (%12,5).
 - **Payların tek tek riski görünmez.** Hepsi aynı endeks olduğu için aralarındaki korelasyon 1 çıkar;
   bu bir ölçüm değil, vekilin sonucudur. Ekran korelasyonu pay pay göstermemeli, payları tek kalem
   göstermeli ya da vekil olduklarını yazmalı (#62, #70).
 - **Toplam risk büyük olasılıkla düşük tahmin edilir:** özel sektör kâğıdında kredi ve uzun vadeli
   faiz riski, payda şirkete özgü risk yok.
-- **Değişken faizli tahvilde küçük yapay sıçrama:** kupon oranı ödemeden bir gün önce kesinleşiyor ve
-  değer o gün düzeltiliyor (TRT040729T14, 07.07.2026: +%2,3). Veriyi değiştirmiyoruz.
+- **Değişken faizli tahvillerin günlük değeri gürültülü:** kupon oranı ödemeden bir gün önce
+  kesinleşiyor, değer de seyrek işlemleri izleyip birkaç günde geri dönebiliyor (TRT031029T10,
+  11.04.2026 cumartesi: +%4,8). Haftalıkta çoğu sönüyor (ardışık haftalar arası korelasyon −0,05), ama
+  bu tahvillerin oynaklığı (haftalık medyan %0,71) bir miktar yüksek çıkar. Veriyi düzeltmiyoruz.
 - TÜFE'ye endekslilerin EVDS değeri piyasa fiyatı gibi davranmıyor (TRT190728T34: her gün aynı artış,
-  02.07.2026'da kuponsuz −%5,8), o yüzden `none`.
+  02.07.2026'da kuponsuz −%5,8), o yüzden `none`. Bazılarının adında "reel" yazmıyor (TRT070727T13, değeri 780);
+  onları da kupon kontrolü eliyor.
