@@ -5,6 +5,7 @@
 #
 #   deploy/smoke.sh <version> [api-url] [web-url]
 #   deploy/smoke.sh v0.1.0 http://127.0.0.1:18000 http://127.0.0.1:13000
+#   EXPECT_IRF_COVERAGE=0.95 deploy/smoke.sh v1.0.0   # also: IRF opens at least this far
 #
 # Needs curl and jq. Each check prints one line; the first failing check stops the script with a
 # non-zero exit. Checks for endpoints that a version doesn't have yet (read from its OpenAPI) are
@@ -62,7 +63,17 @@ if jq -e '.paths | has("/funds/{fund_code}/exposure")' "$tmp/openapi.json" > /de
   curl -fsS "$api/funds/IRF/exposure" > "$tmp/exposure.json" || fail "GET /funds/IRF/exposure failed"
   basis=$(jq -r .weight_basis "$tmp/exposure.json")
   [ "$basis" = total ] || fail "IRF's exposure is on basis '$basis', expected total"
-  pass "IRF look-through: status $(jq -r .status "$tmp/exposure.json"), coverage $(jq .coverage "$tmp/exposure.json")"
+  coverage=$(jq .coverage "$tmp/exposure.json")
+  pass "IRF look-through: status $(jq -r .status "$tmp/exposure.json"), coverage $coverage"
+  # 5. The numbers are the reviewed ones (#99): with the review decisions loaded (#91), IRF opens
+  # at least this far. Set by the deploy for versions that load them; unset, nothing is checked.
+  if [ -n "${EXPECT_IRF_COVERAGE:-}" ]; then
+    awk -v got="$coverage" -v want="$EXPECT_IRF_COVERAGE" 'BEGIN { exit !(got + 0 >= want + 0) }' \
+      || fail "IRF opens at coverage $coverage, expected at least $EXPECT_IRF_COVERAGE"
+    pass "IRF coverage $coverage is at least $EXPECT_IRF_COVERAGE (review decisions loaded)"
+  else
+    skip "IRF coverage: no EXPECT_IRF_COVERAGE for $version"
+  fi
 else
   skip "look-through: $version has no /funds/{fund_code}/exposure yet"
 fi
