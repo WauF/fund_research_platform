@@ -219,6 +219,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/funds/{fund_code}/research": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Research
+         * @description Start researching a fund: find its report on KAP, extract it and follow its sub-funds.
+         */
+        post: operations["start_research_funds__fund_code__research_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/research/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Research */
+        get: operations["get_research_research__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/research": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Research
+         * @description The latest researches, newest first; only one fund's with fund_code.
+         */
+        get: operations["list_research_research_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -574,6 +631,12 @@ export interface components {
             /** Row No */
             row_no?: number | null;
         };
+        /**
+         * JobState
+         * @description Where a research job is (#88). Only one is queued or running at a time.
+         * @enum {string}
+         */
+        JobState: "queued" | "running" | "done" | "failed";
         /** MethodComparisonOut */
         MethodComparisonOut: {
             /** Matches */
@@ -587,6 +650,11 @@ export interface components {
             /** Matrix Total */
             matrix_total: number;
         };
+        /**
+         * Outcome
+         * @enum {string}
+         */
+        Outcome: "ok" | "needs_review" | "needs_llm" | "needs_ocr" | "no_report" | "failed" | "not_fetched";
         /**
          * ReportKind
          * @enum {string}
@@ -673,6 +741,82 @@ export interface components {
              * @default TRY
              */
             currency: string;
+        };
+        /** ResearchJobOut */
+        ResearchJobOut: {
+            /** Id */
+            id: number;
+            /** Fund Code */
+            fund_code: string;
+            /** As Of */
+            as_of: string | null;
+            state: components["schemas"]["JobState"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Error */
+            error: string | null;
+            /** Progress */
+            progress: components["schemas"]["ResearchProgress"][];
+            result: components["schemas"]["ResearchResult"] | null;
+        };
+        /** ResearchProgress */
+        ResearchProgress: {
+            /** Fund Code */
+            fund_code: string;
+            /** Stage */
+            stage: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        };
+        /** ResearchResult */
+        ResearchResult: {
+            /** Reference Date */
+            reference_date: string | null;
+            /** Steps */
+            steps: components["schemas"]["ResearchStep"][];
+            /** Below Cutoff */
+            below_cutoff: {
+                [key: string]: number;
+            };
+            /** Refused */
+            refused: string | null;
+            /** Requests */
+            requests: number;
+        };
+        /**
+         * ResearchStep
+         * @description What happened to one fund of the tree (research.chain.Step).
+         */
+        ResearchStep: {
+            /** Fund Code */
+            fund_code: string;
+            /** Weight */
+            weight: number;
+            outcome: components["schemas"]["Outcome"];
+            /** Detail */
+            detail: string;
+            /** Period End */
+            period_end: string | null;
+            /** Published At */
+            published_at: string | null;
+            /** Kap Url */
+            kap_url: string | null;
+            /** Document Id */
+            document_id: number | null;
+            /** Extraction Run Id */
+            extraction_run_id: string | null;
+            /** New */
+            new: boolean;
         };
         /** ReviewInput */
         ReviewInput: {
@@ -1217,6 +1361,117 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_research_funds__fund_code__research_post: {
+        parameters: {
+            query?: {
+                /** @description Research the root report closest to this date (default: the newest) */
+                as_of?: string | null;
+            };
+            header?: never;
+            path: {
+                fund_code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The same research is already queued or running */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchJobOut"];
+                };
+            };
+            /** @description Another research is queued or running */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_research_research__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchJobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_research_research_get: {
+        parameters: {
+            query?: {
+                fund_code?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchJobOut"][];
+                };
             };
             /** @description Validation Error */
             422: {

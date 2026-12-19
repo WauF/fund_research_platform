@@ -16,13 +16,14 @@ import {
   type HoldingsOut,
   type HoldingsQuery,
   type PdfFile,
+  type ResearchJob,
   type Result,
   type ReviewInput,
   type RunOut,
   type UploadResult,
 } from "./types";
 
-export { ConfigError, FEATURES, type Feature } from "./config";
+export { ConfigError, FEATURES, isIsoDate, type Feature } from "./config";
 export * from "./types";
 
 /** The functions that both implementations give with the same types (REQ-08). */
@@ -35,6 +36,9 @@ type Implementation = Pick<
   | "getHoldings"
   | "listCorrections"
   | "getExposure"
+  | "startResearch"
+  | "getResearch"
+  | "listResearch"
 >;
 
 async function source(feature: Feature): Promise<Implementation> {
@@ -146,4 +150,19 @@ export async function getExposure(
   options: { includeGraph: boolean; compareWith?: string } = { includeGraph: false },
 ): Promise<Result<ExposureResponse>> {
   return (await source("exposure")).getExposure(fundCode, options);
+}
+
+
+// --- research from the screen (#88, #89) ---
+
+export async function startResearch(fundCode: string, asOf?: string): Promise<Result<ResearchJob>> {
+  return (await source("research")).startResearch(fundCode, asOf);
+}
+
+export async function getResearch(jobId: number): Promise<Result<ResearchJob>> {
+  return (await source("research")).getResearch(jobId);
+}
+
+export async function listResearch(fundCode?: string, limit = 10): Promise<Result<ResearchJob[]>> {
+  return (await source("research")).listResearch(fundCode, limit);
 }

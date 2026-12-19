@@ -3,7 +3,7 @@
 // browser (no NEXT_PUBLIC_ prefix).
 import { connection } from "next/server";
 
-export const FEATURES = ["documents", "holdings", "pdf", "corrections", "exposure"] as const;
+export const FEATURES = ["documents", "holdings", "pdf", "corrections", "exposure", "research"] as const;
 export type Feature = (typeof FEATURES)[number];
 
 export const DATA_SOURCES = ["mock", "api"] as const;
@@ -31,6 +31,13 @@ function isFeature(value: string): value is Feature {
 
 function isDataSource(value: string): value is DataSource {
   return (DATA_SOURCES as readonly string[]).includes(value);
+}
+
+/** A real calendar date written as YYYY-MM-DD. */
+export function isIsoDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
 }
 
 /** Parse the variables. Pure: tests and callers give the environment. */

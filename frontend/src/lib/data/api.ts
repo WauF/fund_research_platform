@@ -13,6 +13,7 @@ import {
   type HoldingsOut,
   type HoldingsQuery,
   type PdfFile,
+  type ResearchJob,
   type Result,
   type ReviewInput,
   type RunOut,
@@ -168,4 +169,20 @@ export function getExposure(
   const params = new URLSearchParams({ include_graph: String(options.includeGraph) });
   if (options.compareWith) params.set("compare_with", options.compareWith);
   return json(`/funds/${encodeURIComponent(fundCode)}/exposure?${params}`);
+}
+
+/** POST /funds/{code}/research: a new job (202) or the same one already running (200). */
+export function startResearch(fundCode: string, asOf?: string): Promise<Result<ResearchJob>> {
+  const params = asOf ? `?${new URLSearchParams({ as_of: asOf })}` : "";
+  return json(`/funds/${encodeURIComponent(fundCode)}/research${params}`, { method: "POST" });
+}
+
+export function getResearch(jobId: number): Promise<Result<ResearchJob>> {
+  return json(`/research/${jobId}`);
+}
+
+export function listResearch(fundCode?: string, limit = 10): Promise<Result<ResearchJob[]>> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (fundCode) params.set("fund_code", fundCode);
+  return json(`/research?${params}`);
 }
