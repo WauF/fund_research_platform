@@ -29,7 +29,7 @@ import unicodedata
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
 from pathlib import Path
 
@@ -46,7 +46,7 @@ from extraction.baseline import (
     title_fund_code,
 )
 from extraction.ingest import ImpossibleWeight, ingest_baseline, ingest_llm
-from extraction.llm import LLMClient, extract_with_llm
+from extraction.llm import LLMClient, LLMExtraction, extract_with_llm
 from extraction.llm_client import RecordedClient, StaleRecording
 from extraction.ocr import ocr_path, write_ocr
 from extraction.pdf_text import document_text, extract_pages, is_scanned
@@ -131,12 +131,15 @@ def research_fund(
     recordings: Iterable[dict] = (),
     known_files: Mapping[str, KnownFile] | None = None,
     progress: Progress = lambda fund_code, stage: None,
+    llm_log: Path | None = None,
 ) -> Research:
     """Fetch and extract `root` and every sub-fund that matters. See the module docstring.
 
     as_of: use the root report whose period ends closest to this date (default: the newest).
     known_files: KAP file id -> a PDF we already have, used instead of a download. The caller
     vouches that path has that content (scripts.research_fund checks the SHA-256).
+    llm_log: a file that gets one JSON line per report sent to the live LLM, failures too: model,
+    requests, seconds, tokens, rows and errors.
     """
     root = root.strip().upper()
     result = Research(root)
@@ -148,6 +151,7 @@ def research_fund(
         {r["pdf_sha256"]: r for r in recordings},
         dict(known_files or {}),
         progress,
+        llm_log,
     )
     # Heaviest first, so that max_funds (or a refusal) costs the least exposure. Look-through cuts
     # each path on its own, so a fund's weight is its largest path, not the sum. With the heaviest
@@ -204,6 +208,7 @@ class _Context:
     recordings: dict[str, dict]
     known_files: dict[str, KnownFile]
     progress: Progress
+    llm_log: Path | None
 
 
 def _sub_funds(holdings: Iterable[Holding]) -> dict[str, float]:
@@ -465,7 +470,12 @@ def _extract(
         except StaleRecording:
             continue
         except (OSError, ValueError, KeyError, IndexError) as exc:
-            return None, Outcome.FAILED, f"LLM call failed: {type(exc).__name__}: {exc}"
+            error = f"{type(exc).__name__}: {exc}"
+            if client is ctx.llm:
+                _log_llm(ctx, report, document, {"failed": error, **_used(ctx.llm)})
+            return None, Outcome.FAILED, f"LLM call failed: {error}"
+        if client is ctx.llm:
+            _log_llm(ctx, report, document, _llm_result(extraction))
         if not extraction.holdings:
             # Nothing usable came back. Saving it would stop the next run from trying again.
             why = extraction.errors[0] if extraction.errors else "no rows"
@@ -479,6 +489,35 @@ def _extract(
             return None, Outcome.FAILED, str(exc)
         return run, Outcome.OK, ""
     return None, Outcome.NEEDS_LLM, reason
+
+
+def _used(llm: LLMClient) -> dict:
+    """What the last report cost so far; a failed one costs too."""
+    usage = getattr(llm, "usage", None)
+    return usage.as_dict() if usage else {}
+
+
+def _llm_result(extraction: LLMExtraction) -> dict:
+    return {
+        "prompt_version": extraction.prompt_version,
+        "rows": len(extraction.holdings),
+        "errors": extraction.errors,
+        **(extraction.usage.as_dict() if extraction.usage else {}),
+    }
+
+
+def _log_llm(ctx: _Context, report: KapReport, document: Document, result: dict) -> None:
+    if ctx.llm_log is None or ctx.llm is None:
+        return
+    entry = {
+        "at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "fund_code": report.fund_code,
+        "pdf_sha256": document.sha256,
+        "model": ctx.llm.model,
+        **result,
+    }
+    with open(ctx.llm_log, "a", encoding="utf-8") as f:
+        f.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
 def _identity_issues(pages: list[str], report: KapReport) -> list[Issue]:

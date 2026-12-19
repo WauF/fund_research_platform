@@ -15,7 +15,8 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Sequence
+from collections import Counter
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from extraction import isin as isin_mod
@@ -29,7 +30,8 @@ _FOLD = str.maketrans("çğıöşüâîû", "cgiosuaiu")
 
 def fold(text: str) -> str:
     """Lower case without Turkish letters or OCR/encoding variants of them: 'İŞ' -> 'is'."""
-    text = unicodedata.normalize("NFKC", text).replace("İ", "i").replace("I", "ı").lower()
+    text = unicodedata.normalize("NFKC", text).replace("Ġ", "i").replace("ġ", "s")  # ECA's font
+    text = text.replace("İ", "i").replace("I", "ı").lower()
     return re.sub(r"\s+", " ", text.translate(_FOLD)).strip()
 
 
@@ -87,7 +89,9 @@ _HEADINGS: tuple[tuple[str, frozenset[AssetType] | None], ...] = (
 )
 # Two amounts on one line: the next row (perhaps one the extraction missed) or a total. No real
 # continuation line in the corpus has more than one.
-_AMOUNT = re.compile(r"(?<![\d.,/])-?\d{1,3}(?:[.,]\d{3})*[.,]\d{2,}(?![.,/]?\d)")  # not a date
+_AMOUNT = re.compile(
+    r"(?<![\d.,/])-?(?:\d{1,3}(?:[.,]\d{3})+|\d+)[.,]\d{2,}(?![.,/]?\d)"  # not a date
+)
 _TOTAL = re.compile(r"(GRUP |ARA )?TOPLAM(I)?\b", re.IGNORECASE)
 # Garanti's heading for fund rows, and also how a long name wraps (USY, under GMSTR). It is a
 # heading only right after another heading or a total.
@@ -110,6 +114,31 @@ def heading_types(line: str) -> tuple[bool, frozenset[AssetType] | None]:
 def amounts_in(text: str) -> int:
     """How many decimal numbers a line prints; a row's own line has at least two."""
     return len(_AMOUNT.findall(text))
+
+
+def is_total(line: str) -> bool:
+    """A total, not a row: 'GRUP TOPLAMI 1.250.000,00 ...', 'Tahvil Toplam ...', and the line that
+    closes the table, 'FON PORTFÖY DEĞERİ 332.870.561,22 100,00'."""
+    return bool(_TOTAL.search(line)) or fold(line).startswith("fon portfoy degeri")
+
+
+def unused_rows(table: Sequence[str], printed: Iterable[PrintedRow]) -> list[str]:
+    """Lines of the portfolio table that print a row's amounts and belong to no extracted row.
+
+    The totals can't show a small loss: GTM's MPARK lot is 0.004% of the fund. Repeated lots are
+    counted, so one of two equal lines missing is seen too.
+    """
+    used = Counter(_squash(line) for row in printed for line in row.lines)
+    lost = []
+    for line in table:
+        # A row has a name; IRB prints a stray '0.00 17750.00' between two of them.
+        if amounts_in(line) < 2 or is_total(line) or not re.search(r"[^\W\d_]{2}", line):
+            continue
+        if used[_squash(line)]:
+            used[_squash(line)] -= 1
+        else:
+            lost.append(line.strip())
+    return lost
 
 
 def _strip_label(text: str) -> str:

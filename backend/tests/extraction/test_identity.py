@@ -6,7 +6,14 @@ from decimal import Decimal
 import pytest
 
 from extraction.baseline import parse_report
-from extraction.identity import amounts_in, heading_types, known_ticker, printed_rows
+from extraction.identity import (
+    PrintedRow,
+    amounts_in,
+    heading_types,
+    known_ticker,
+    printed_rows,
+    unused_rows,
+)
 from extraction.isin import find_in_lines
 from extraction.pdf_text import extract_pages
 from extraction.validation import check_total_weights, sign_printed, validate_report
@@ -332,6 +339,7 @@ def test_words_that_start_like_a_country_are_not_an_isin(lines):
         ("HAZİNE 01.03.2028 30/09/26 TRT010328T12", 0),  # dates
         ("3.503.792,4658 0,047745793", 2),  # EID: four and nine decimals
         ("-64.900,00 17,746365 -1.170.796,00", 3),
+        ("5000,00 5210,68 %0,00", 3),  # no thousands separator
         ("102.00 414.0014.07.2026", 1),  # GTM glues a price to a date
     ],
 )
@@ -394,3 +402,36 @@ def test_a_long_quote_cannot_borrow_the_next_rows_isin():
     left = replaced(result.holdings, 2, quote=page[start:until], isin=rows[3].isin)
     left = [h for h in left if h.row_no != 3]
     assert "isin_not_in_row" in {i.code for i in validate(left, result, pages) if i.row_no == 2}
+
+
+# --- rows the extraction left out -----------------------------------------------------------------
+
+LOST = {"GTM": "MPARK.E", "NJR": "FB AYTEMİZ"}  # the only two in 38 reports, both known
+
+
+@pytest.mark.parametrize("path", sorted(RECORDED.glob("*.json")), ids=lambda p: p.name[:3])
+def test_only_the_two_known_lost_rows_are_reported(path):
+    _, check = replay(json.loads(path.read_text(encoding="utf-8")))
+    lost = [i.message for i in check.issues if i.code == "row_not_extracted"]
+    expected = LOST.get(path.name[:3])
+    assert len(lost) == bool(expected)
+    assert all(m.startswith(f"printed, but not extracted: {expected}") for m in lost)
+
+
+def test_one_of_two_equal_lots_missing_is_seen():
+    row = PrintedRow(("AEFES 1.000,00 2.000,00",), None, None)
+    table = ["AEFES 1.000,00 2.000,00"] * 2 + ["GRUP TOPLAMI 2.000,00 4.000,00"]
+    assert unused_rows(table, [row]) == ["AEFES 1.000,00 2.000,00"]
+    assert unused_rows(table, [row, row]) == []
+
+
+def test_one_bad_quote_excuses_one_line_only():
+    """Two USY options are worth 0: a bad quote of one used to hide that the other was missing."""
+    record = recording("USY")
+    extraction, _ = replay(record)
+    zero = [h for h in extraction.holdings if h.value == 0]
+    assert len(zero) >= 2
+    rows = [h for h in extraction.holdings if h is not zero[1]]
+    rows = replaced(rows, zero[0].row_no, quote="BAŞKA BİR SATIR 0,00 0,00%")
+    codes = [i.code for i in validate(rows, extraction, record["pages"])]
+    assert "quote_not_found" in codes and codes.count("row_not_extracted") == 1

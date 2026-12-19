@@ -65,6 +65,7 @@ EXPECTED_ISSUES = {
     "NJR_2026-09__manual_claude-opus-5-5": [
         ("fund_code_missing", 35),
         ("isin_check_digit", 39),
+        ("row_not_extracted", None),  # AYTEMİZ
         ("holdings_value_mismatch", None),
         ("extraction_error", None),
     ],
@@ -76,7 +77,10 @@ EXPECTED_ISSUES = {
     ],
     # GTM prints no weight at all on one MPARK lot (42.610,50 TL): with an unknown basis the
     # weight is not derived, so the row is reported, not guessed.
-    "GTM_2026-09__manual_claude-opus-5-5": [("extraction_error", None)],
+    "GTM_2026-09__manual_claude-opus-5-5": [
+        ("row_not_extracted", None),  # the MPARK lot without a ratio
+        ("extraction_error", None),
+    ],
 }
 # Rows the code could not convert: a number the OCR text misread (NJR) or the report left out (GTM).
 EXPECTED_ERRORS = {

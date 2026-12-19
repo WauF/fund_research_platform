@@ -147,9 +147,10 @@ raporunu gösterir; daha yeni bir rapor yüklüyse `--as-of` sonucu ekranda gör
 
 Raporu KAP'ta bulur, indirir, çıkarır, doğrular ve alt fonlara iner
 ([0015](docs/decisions/0015-kap-otomatik-kesif.md)). Elimizdeki PDF'ler yeniden indirilmez; yarıda kalan
-çalışma aynı komutla sürer. Standart şablon dışındaki raporlar için `LLM_BASE_URL`, `LLM_MODEL` ve
-`LLM_API_KEY` tanımlanmalı, taranmış raporlar için `tesseract` (Türkçe) kurulu olmalı. KAP'ın kullanım
-koşullarını okuyun: [not](docs/notes/kap-tefas-kullanim-kosullari.md).
+çalışma aynı komutla sürer. Standart şablon dışındaki raporlar için `.env`'de `LLM_BASE_URL` ve
+`LLM_MODEL` (gerekiyorsa `LLM_API_KEY`) dolu olmalı; yoksa `needs_llm` olarak bekler ve model gelince
+aynı komut onları çıkarır. Her LLM çalıştırmasının süresi ve token sayısı `data/llm_runs.jsonl`'a yazılır.
+Taranmış raporlar için `tesseract` (Türkçe) kurulu olmalı. KAP'ın kullanım koşullarını okuyun: [not](docs/notes/kap-tefas-kullanim-kosullari.md).
 
 Exposure API: `GET /funds/{kod}/exposure?include_graph=true`. Recursive sonuç bağımsız matris
 çözümüyle doğrulanır; cevap look-through öncesi/sonrası HHI'yi içerir. İkinci bir fonla ortak

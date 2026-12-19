@@ -320,3 +320,15 @@ taranmış) açıkça "desteklenmiyor" olarak reddediliyor. LLM çıkarımı bu 
     alarm yok; aynı kontrol PBI'de baseline'ın 7 fonun ISIN'ini kaçırdığını buldu (ilk yarısı satırın
     ortasında basılı), düzeltildi. **Sınır:** OCR bölüm başlıklarını kaybediyor (NJR altı başlıktan
     yalnız birini koruyor), orada tür kontrolü yapılmaz.
+28. **Uzun raporlarda modele yalnız tablo gider (16.12, #56).** SUA'nın raporu 105 sayfa ve 448.000
+    karakter; portföy ve toplam değer tabloları 82 satır, 4.000 karakter. Gerisi alış-satış listeleri:
+    hem boşuna token, hem de holding sanılabilecek satırlar. Cevap da uzar: GTM'nin 417 satırı tek
+    cevapta 180.000 karakter. Canlı modele tablo 80 satırlık parçalarla gider (`extraction/parts.py`);
+    her parça hangi bölümün devamı olduğunu söyler, toplam değer tablosu bölünmeden ayrı sorulur, yarıda
+    kesilen cevap fark edilip ikiye bölünerek yeniden sorulur. 15 kayıtlı raporda parçalar tek cevapla
+    birebir aynı satırları veriyor (gösterileni okuyan sahte modelle; **gerçek modelle henüz denenmedi**).
+29. **Toplamlar küçük bir kaybı görmez, kullanılmayan satır görür (16.12).** Değer toplamı toleransı
+    %0,02; GTM'nin düşen MPARK lotu fonun %0,004'ü. Artık tabloda tutar basan her satırın bir holding'e
+    ait olması gerekiyor (`row_not_extracted`). 38 raporda yalnız iki satır çıktı ve ikisi de gerçekten
+    kayıp: GTM MPARK ve NJR AYTEMİZ. Toplam değer tablosunun başlığı yoksa (Yapı Kredi) tablonun nerede
+    bittiği bilinmez ve kontrol yapılmaz.

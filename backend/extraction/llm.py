@@ -15,6 +15,8 @@ are returned with every run so they can be stored (reproducibility, slide 9).
 from __future__ import annotations
 
 import json
+import re
+from collections import Counter
 from collections.abc import Set
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -27,7 +29,9 @@ from extraction import weights
 from extraction.baseline import ReportMeta
 from extraction.fund_codes import ETF_TICKERS
 from extraction.identity import known_ticker
+from extraction.llm_client import TruncatedReply, Usage
 from extraction.numbers import NumberFormat, parse_number, parse_percent
+from extraction.parts import Part, halve, split
 from extraction.validation import Issue, ValidationResult, validate_report
 from schemas.holding import AssetType, Holding, ReportSummary, Status, WeightBasis
 
@@ -96,6 +100,11 @@ portfolio table as JSON. Rules:
 """
 
 
+SCHEMA = LLMReport.model_json_schema()
+MAX_REQUESTS = 40  # per report; GTM, our longest table, needs 8
+PARTS_VERSION = "parts-1"  # how extraction.parts cuts a report; part of a live run's prompt version
+
+
 def render_pages(pages: list[str]) -> str:
     return "\n".join(f"=== PAGE {i} ===\n{text}" for i, text in enumerate(pages, 1))
 
@@ -118,6 +127,7 @@ class LLMExtraction:
     raw_output: str
     run_id: UUID | None = None
     errors: list[str] = field(default_factory=list)
+    usage: Usage | None = None  # live runs only
 
 
 def _num(text: str, fmt: NumberFormat) -> Decimal:
@@ -228,21 +238,116 @@ def convert(
 def extract_with_llm(
     pages: list[str], meta: ReportMeta, client: LLMClient, run_id: UUID | None = None
 ) -> LLMExtraction:
-    """One LLM call per report. Run extraction.validation on the result before using it.
+    """One report through the model. Run extraction.validation on the result before using it.
 
+    A client with max_lines (a live one) gets the table in parts (extraction.parts); any other, like
+    a recording, gets the whole report in one request.
     run_id: the extraction run (a new one if omitted); stored on the result with model, prompt
     version and raw output so the run can be saved.
     """
     run_id = run_id or uuid4()
-    raw = client.complete_json(SYSTEM_PROMPT, render_pages(pages), LLMReport.model_json_schema())
-    result = LLMExtraction(meta, [], None, client.model, PROMPT_VERSION, raw, run_id)
-    try:
-        report = LLMReport.model_validate(json.loads(raw))
-    except (json.JSONDecodeError, ValidationError) as exc:
-        result.errors.append(f"output does not match the schema: {exc}")
+    max_lines = getattr(client, "max_lines", None)
+    if max_lines is None:
+        raw = client.complete_json(SYSTEM_PROMPT, render_pages(pages), SCHEMA)
+        result = LLMExtraction(meta, [], None, client.model, PROMPT_VERSION, raw, run_id)
+        report, problem = _parse(raw)
+        if report is None:
+            result.errors.append(problem)
+            return result
+        result.holdings, result.summary, result.errors = convert(report, meta, run_id)
         return result
-    result.holdings, result.summary, result.errors = convert(report, meta, run_id)
+
+    client.usage = Usage()
+    answers = _ask_in_parts(split(pages, max_lines), client)
+    raw = json.dumps({"parts": [a.raw for a in answers]}, ensure_ascii=False)
+    version = f"{PROMPT_VERSION}/{PARTS_VERSION}"
+    result = LLMExtraction(meta, [], None, client.model, version, raw, run_id)
+    result.usage = client.usage
+    report, problems = _merge(answers)
+    if report is not None:
+        result.holdings, result.summary, result.errors = convert(report, meta, run_id)
+    result.errors = [*problems, *result.errors]
     return result
+
+
+@dataclass
+class _Answer:
+    raw: str
+    report: LLMReport | None
+    problem: str = ""
+
+
+def _ask_in_parts(parts: list[Part], client: LLMClient) -> list[_Answer]:
+    """One request per part; a part whose answer is cut off is asked again as two halves."""
+    if len(parts) > MAX_REQUESTS:  # its tables weren't recognised: no model gets 85 requests
+        return [_Answer("", None, f"{len(parts)} requests needed, more than {MAX_REQUESTS}")]
+    answers = []
+    queue = list(parts)
+    asked = 0
+    while queue:
+        part = queue.pop(0)
+        if asked == MAX_REQUESTS:
+            answers.append(_Answer("", None, f"stopped after {asked} requests"))
+            break
+        asked += 1
+        try:
+            raw = client.complete_json(SYSTEM_PROMPT, part.render(), SCHEMA)
+        except TruncatedReply as exc:
+            halves = halve(part)
+            if len(halves) > 1:
+                queue[:0] = halves
+            else:
+                first, last = part.lines[0], part.lines[-1]
+                where = f"pages {first.page}-{last.page}, {len(part.lines)} lines"
+                answers.append(_Answer("", None, f"{exc} ({where})"))
+            continue
+        answer = _Answer(raw, *_parse(raw))
+        if part.whole and answer.report is not None and answer.report.rows:
+            # It was shown the total value table only: 'HAZIR DEĞERLER 49.390,89' is no holding.
+            answer.problem = (
+                f"{len(answer.report.rows)} rows read from the total value table, dropped"
+            )
+            answer.report.rows = []
+        answers.append(answer)
+    return answers
+
+
+def _merge(answers: list[_Answer]) -> tuple[LLMReport | None, list[str]]:
+    """One report from the answers to its parts. What doesn't fit together is an error, so the run
+    goes to review; the parts that can be read are kept."""
+    problems = [
+        f"part {i} of {len(answers)}: {a.problem}" for i, a in enumerate(answers, 1) if a.problem
+    ]
+    reports = [a.report for a in answers if a.report is not None]
+    if not reports:
+        return None, problems
+    rows = [row for r in reports for row in r.rows]
+    by_format = Counter()
+    for r in reports:
+        by_format[r.number_format] += len(r.rows) + (r.summary is not None)
+    number_format = by_format.most_common(1)[0][0]
+    if sum(count > 0 for count in by_format.values()) > 1:
+        problems.append(f"the parts disagree on the number format; {number_format} is used")
+    summaries = [r.summary for r in reports if r.summary is not None]
+    if len({s.model_dump_json(exclude={"page", "quote"}) for s in summaries}) > 1:
+        problems.append("the parts give different total value tables; the last one is used")
+    summary = summaries[-1] if summaries else None
+    return LLMReport(number_format=number_format, rows=rows, summary=summary), problems
+
+
+def _parse(raw: str) -> tuple[LLMReport | None, str]:
+    """The reply as a report, or why it isn't one."""
+    try:
+        return LLMReport.model_validate(json.loads(_json_text(raw))), ""
+    except (json.JSONDecodeError, ValidationError) as exc:
+        return None, f"output does not match the schema: {exc}"
+
+
+def _json_text(raw: str) -> str:
+    """Without what open models put around the JSON: a <think> block (Qwen) or a code fence."""
+    text = re.sub(r"^\s*<think>.*?</think>", "", raw, flags=re.DOTALL).strip()
+    fence = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", text, flags=re.DOTALL)
+    return fence.group(1) if fence else text
 
 
 def validate_extraction(

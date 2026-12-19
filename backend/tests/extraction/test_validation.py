@@ -49,16 +49,18 @@ Y.Fonu Türk
 ÜÇÜNCÜ PARA PORTFÖY
 TRYAKPO00625
 GRUP TOPLAMI 40.073.740,62 100,00 78,88 69,55
-Futures
-{FUTURE_LINE}
-Döviz
-{USD_LINE}
 """
 PAGE_2 = """IV-FON TOPLAM DEĞERİ TABLOSU
 A-)FON PORTFÖY DEĞERİ 50.805.485,14
 FON TOPLAM DEĞERİ 50.805.485,14 100,00 %
 """
 PAGES = [PAGE_1, PAGE_2]
+
+
+def printing(section: str) -> list[str]:
+    """PAGES with one more section at the end of the table."""
+    return [f"{PAGE_1}{section}\n", PAGE_2]
+
 
 DATA = Path(__file__).parent / "data"
 IRF_PAGES = json.loads((DATA / "irf_2026-09_pages.json").read_text(encoding="utf-8"))["pages"]
@@ -209,7 +211,7 @@ def test_derivative_notional_not_in_value_sum():
     rows = good_rows() + [
         row(4, "F_AKBNK1026", AssetType.DERIVATIVE, "15563250.00", "0", FUTURE_LINE)
     ]
-    assert validate_report(rows, good_summary(), PAGES).ok
+    assert validate_report(rows, good_summary(), printing(f"Futures\n{FUTURE_LINE}")).ok
 
 
 def test_zero_weight_currency_row_not_in_value_sum():
@@ -218,7 +220,7 @@ def test_zero_weight_currency_row_not_in_value_sum():
     rows = good_rows() + [
         row(4, "USD", AssetType.CASH, "15633971.17", "0", USD_LINE, currency="USD")
     ]
-    assert validate_report(rows, good_summary(), PAGES).ok
+    assert validate_report(rows, good_summary(), printing(f"Döviz\n{USD_LINE}")).ok
 
 
 def test_total_weight_basis_uses_portfolio_share():
@@ -383,7 +385,7 @@ def test_irf_dropped_row(irf):
     # The loss of ICN (0.05%) is below the 3-point weight tolerance; the value sum catches it.
     rows = [h for h in irf.holdings if h.held_fund_code != "ICN"]
     result = validate_report(rows, irf.summary, IRF_PAGES)
-    assert codes(result) == ["holdings_value_mismatch"]
+    assert codes(result) == ["holdings_value_mismatch", "row_not_extracted"]
     assert all(h.status is Status.NEEDS_REVIEW for h in result.holdings)
 
 

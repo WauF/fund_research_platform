@@ -8,7 +8,9 @@ Run from backend/ with the stack up (POSTGRES_* and S3_* as in .env):
 Requests to KAP are sequential and at least --delay seconds apart (decision 0015). PDFs that are
 already stored, or in data/raw/ (data/corpus.csv), are not downloaded. Running again resumes: only
 what is missing is fetched or extracted. A live LLM is used for other templates when LLM_BASE_URL
-is set; without one, those funds are reported as needs_llm. Scanned reports need `tesseract`.
+and LLM_MODEL are set (environment or .env); without one, those funds are reported as needs_llm and
+extracted by the next run that has one. What each LLM run cost is in data/llm_runs.jsonl. Scanned
+reports need `tesseract`.
 Exit code 1 if the root fund has no extracted report, or KAP refused a request.
 """
 
@@ -18,12 +20,11 @@ import argparse
 import csv
 import fcntl
 import hashlib
-import os
 import sys
 from datetime import date
 from pathlib import Path
 
-from extraction.llm_client import OpenAICompatibleClient
+from extraction.llm_client import LLMNotConfigured, OpenAICompatibleClient
 from research.chain import (
     CUTOFF,
     MAX_FUNDS,
@@ -38,6 +39,7 @@ from scripts.ingest_corpus import ROOT, read_recordings
 
 BUSY = "another research is running; try again when it is done"
 CACHE = ROOT / "data" / "kap_cache"  # git-ignored
+LLM_LOG = ROOT / "data" / "llm_runs.jsonl"  # git-ignored
 
 
 def corpus_files(root: Path = ROOT) -> dict[str, KnownFile]:
@@ -120,7 +122,12 @@ def main() -> int:
     from storage.db import get_engine
     from storage.objects import get_object_store
 
-    llm = OpenAICompatibleClient.from_env() if os.environ.get("LLM_BASE_URL") else None
+    try:
+        llm = OpenAICompatibleClient.if_configured()
+    except LLMNotConfigured as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    print(f"LLM: {llm.model}" if llm else "LLM: none; other templates will wait as needs_llm")
     engine = get_engine()
     with research_lock(engine) as free, sessionmaker(engine)() as session:
         if not free:
@@ -137,6 +144,7 @@ def main() -> int:
             llm=llm,
             recordings=read_recordings(),
             known_files=corpus_files(),
+            llm_log=LLM_LOG,
             progress=lambda code, stage: print(f"{code:6} {stage} ...", flush=True),
         )
     print_result(result)
