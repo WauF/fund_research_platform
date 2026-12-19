@@ -14,13 +14,18 @@ from exposure.graph import build_graph
 from extraction.baseline import (
     ReportMeta,
     UnsupportedTemplate,
+    _n,
+    _read_numbers,
+    _Row,
     check_template,
     detect_meta,
     parse_report,
     to_total_basis,
 )
+from extraction.pdf_text import extract_pages
 from extraction.validation import validate_report
 from schemas.holding import AssetType, ReportKind, Status, WeightBasis
+from scripts.ingest_corpus import ROOT, _meta, read_corpus
 
 DATA = Path(__file__).parent / "data"
 IRF_PAGES = json.loads((DATA / "irf_2026-09_pages.json").read_text(encoding="utf-8"))["pages"]
@@ -304,3 +309,30 @@ def test_total_basis_keeps_everything_else(irf):
 def test_total_basis_without_summary_is_unchanged(irf):
     no_summary = type(irf)(irf.meta, irf.holdings, None, [], irf.printed_total_weights)
     assert to_total_basis(no_summary) == irf.holdings
+
+
+@pytest.mark.parametrize(
+    ("numbers", "expected"),
+    [
+        # A future: notional, then three zeros. The value was read as 0,00 (156 rows, #55).
+        ("68,850000 86.943.780,00 0,00 0,00 0,00", "86943780.00"),
+        # A worthless option: the number in front is its price, not a value.
+        ("3,350000 0,000000 0,00 0,00 0,00 0,00", "0.00"),
+        ("0,000000 0,00 0,00 0,00", "0.00"),
+    ],
+)
+def test_value_of_a_row_with_zero_weights(numbers, expected):
+    row = _Row(1, "F_AKBNK1026", AssetType.DERIVATIVE, [_n(x) for x in numbers.split()])
+    value, fpd, ftd = _read_numbers(row, Decimal("530000000"))
+    assert (value, fpd, ftd or 0) == (Decimal(expected), 0, 0)
+
+
+def test_every_irb_future_carries_its_printed_value():
+    """Contracts x 100 shares x price is the value the report prints."""
+    [row] = read_corpus(ROOT / "data" / "corpus.csv", ["IRB"])
+    result = parse_report(extract_pages(ROOT / row["local_path"]), _meta(row))
+    futures = [h for h in result.holdings if h.name.startswith("F_") and h.currency == "TRY"]
+    assert len(futures) >= 49
+    assert all(h.value > 0 and h.weight == 0 for h in futures)
+    akbnk = next(h for h in futures if h.name == "F_AKBNK1026")
+    assert akbnk.value == 12628 * 100 * Decimal("68.85") == Decimal("86943780.00")

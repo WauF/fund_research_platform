@@ -266,6 +266,11 @@ def _read_numbers(
         readings.append((n[-4], n[-3], n[-2], n[-1]))  # value, group %, FPD %, FTD %
     readings.append((n[-3], n[-2], n[-1], None))  # value, group %, FPD %   (no FTD column)
     readings = [r for r in readings if r[1] <= 100 and r[2] <= 100]
+    # A future prints its notional and then 0,00 0,00 0,00. Without this, the first 0,00 would be
+    # the value: 0 / portfolio value = 0 fits its weight, the notional doesn't. The number in front
+    # is a value only with two decimals; a price has six (a TPC option is really worth 0,00).
+    if len(readings) == 2 and not any(readings[1][:3]) and n[-4].as_tuple().exponent == -2:
+        return n[-4], Decimal(0), Decimal(0)
     if not readings:
         raise ValueError(f"no plausible reading of {row.line!r}")
     chosen = readings[0]  # derivatives and currency rows: no reading matches, take the first
