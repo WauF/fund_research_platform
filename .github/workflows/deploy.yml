@@ -154,6 +154,25 @@ jobs:
             uv run python -m scripts.ingest_corpus --llm | tee -a "$RUNNER_TEMP/ingest.txt"
           fi
 
+      # The reviewers' decisions in the version's data/review_decisions.json (#91), so the instance
+      # shows the reviewed numbers and not a clean load's. Loading again adds nothing. A decision
+      # made on other rows or issues is refused and named here as a warning; whether the numbers
+      # are still the expected ones is the smoke test's call. Older versions have nothing to load.
+      - name: Load the review decisions
+        working-directory: target/backend
+        run: |
+          set -o pipefail
+          out="$RUNNER_TEMP/reviews.txt"
+          if [ ! -f scripts/import_reviews.py ]; then
+            echo "$VERSION has no scripts.import_reviews: no review decisions loaded." | tee "$out"
+            exit 0
+          fi
+          set -a; . ../.env; set +a
+          export POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=15432 S3_ENDPOINT_URL=http://127.0.0.1:18333
+          if ! uv run python -m scripts.import_reviews | tee "$out"; then
+            echo "::warning::Some review decisions were refused (see this step): the instance's numbers may not be the reviewed ones."
+          fi
+
       - name: Smoke test
         run: bash tools/deploy/smoke.sh "$VERSION" | tee "$RUNNER_TEMP/smoke.txt"
 
@@ -169,6 +188,7 @@ jobs:
             echo
             echo '```'
             tail -n 3 "$RUNNER_TEMP/ingest.txt" 2>/dev/null || true
+            tail -n 1 "$RUNNER_TEMP/reviews.txt" 2>/dev/null || true
             cat "$RUNNER_TEMP/smoke.txt" 2>/dev/null || echo "smoke test did not run"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

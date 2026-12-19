@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -183,11 +184,13 @@ def add_correction(
     *,
     note: str,
     created_by: str,
+    created_at: datetime | None = None,
 ) -> Correction:
     """Correct one field of one row. LookupError: no such row; CorrectionError: invalid value.
 
     The new value must still make a valid Holding (e.g. held_fund_code only on fund rows, a weight
     between -1 and 1). old_value is the field's effective value just before this correction.
+    created_at: when the decision was made, if not now (scripts.import_reviews keeps the original).
     """
     _row(run, row_no)
     current = next(h for h in effective_run(run).holdings if h.row_no == row_no)
@@ -207,12 +210,19 @@ def add_correction(
             new_value=as_text(value),
             note=note,
             created_by=created_by,
+            **({"created_at": created_at} if created_at else {}),
         ),
     )
 
 
 def add_resolution(
-    session: Session, run: ExtractionRun, row_no: int | None, *, note: str, created_by: str
+    session: Session,
+    run: ExtractionRun,
+    row_no: int | None,
+    *,
+    note: str,
+    created_by: str,
+    created_at: datetime | None = None,
 ) -> Correction:
     """Mark a row's issues (or, with row_no None, the report's) as reviewed, changing nothing.
 
@@ -232,5 +242,11 @@ def add_resolution(
             raise NothingToResolve(f"row {row_no} has no issue to resolve")
     return _save(
         session,
-        Correction(extraction_run_id=run.id, row_no=row_no, note=note, created_by=created_by),
+        Correction(
+            extraction_run_id=run.id,
+            row_no=row_no,
+            note=note,
+            created_by=created_by,
+            **({"created_at": created_at} if created_at else {}),
+        ),
     )
