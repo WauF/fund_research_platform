@@ -10,8 +10,11 @@ How `session_factory` selects the database:
 The whole stack (Postgres + SeaweedFS + API) is covered by the CI docker job.
 """
 
+import hashlib
 import os
 from collections.abc import Iterator
+from pathlib import Path
+from types import SimpleNamespace
 
 import boto3
 import pytest
@@ -24,10 +27,41 @@ from sqlalchemy.pool import StaticPool
 
 from app.config import Settings, get_settings
 from app.main import app
+from extraction import pdf_text
 from storage.db import Base, get_session
 from storage.objects import ObjectStore, get_object_store
 
 BUCKET = "documents"
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _each_pdf_is_read_once() -> Iterator[None]:
+    """Remember the page texts of a PDF, by its content, for the whole run.
+
+    Many tests read the same KAP reports, and pdfplumber is by far the slowest part of the suite.
+    Only its answer is remembered: everything in extraction/ still runs. A PDF that can't be read
+    is not remembered, so its error comes from pdfplumber every time.
+    """
+    real = pdf_text.pdfplumber
+    texts: dict[str, list[str | None]] = {}
+
+    class Remembered:
+        def __init__(self, path: str | Path) -> None:
+            key = hashlib.sha256(Path(path).read_bytes()).hexdigest()
+            if key not in texts:
+                with real.open(path) as pdf:
+                    texts[key] = [page.extract_text() for page in pdf.pages]
+            self.pages = [SimpleNamespace(extract_text=lambda t=text: t) for text in texts[key]]
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_) -> None:
+            return None
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(pdf_text, "pdfplumber", SimpleNamespace(open=Remembered))
+        yield
 
 
 @pytest.fixture
