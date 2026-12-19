@@ -21,6 +21,11 @@ export type ExposureAnalytics = Schemas["ExposureAnalytics"];
 export type FundOverlap = Schemas["FundOverlapOut"];
 export type FundPeriods = Schemas["FundPeriods"];
 
+// Saved results (#93).
+export type Snapshot = Schemas["Snapshot"];
+export type SnapshotSummary = Schemas["SnapshotSummary"];
+export type SnapshotInput = Schemas["SnapshotInput"];
+
 export type ExposureOptions = {
   includeGraph: boolean;
   compareWith?: string;

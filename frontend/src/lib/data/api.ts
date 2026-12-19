@@ -12,6 +12,9 @@ import {
   type ExposureOptions,
   type ExposureResponse,
   type FundPeriods,
+  type Snapshot,
+  type SnapshotInput,
+  type SnapshotSummary,
   type HoldingsOut,
   type HoldingsQuery,
   type PdfFile,
@@ -172,4 +175,20 @@ export function getExposure(fundCode: string, options: ExposureOptions): Promise
 
 export function getFundPeriods(fundCode: string): Promise<Result<FundPeriods>> {
   return json(`/funds/${encodeURIComponent(fundCode)}/periods`);
+}
+
+export function saveSnapshot(fundCode: string, input: SnapshotInput): Promise<Result<Snapshot>> {
+  return json(`/funds/${encodeURIComponent(fundCode)}/snapshots`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+}
+
+export function listSnapshots(fundCode: string): Promise<Result<SnapshotSummary[]>> {
+  return json(`/funds/${encodeURIComponent(fundCode)}/snapshots`);
+}
+
+export function getSnapshot(fundCode: string, snapshotId: string): Promise<Result<Snapshot>> {
+  return json(`/funds/${encodeURIComponent(fundCode)}/snapshots/${encodeURIComponent(snapshotId)}`);
 }

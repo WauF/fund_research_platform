@@ -1,4 +1,4 @@
-"""S3-compatible object storage (SeaweedFS in docker compose) for the raw PDFs."""
+"""S3-compatible object storage (SeaweedFS in docker compose): the raw PDFs, OCR text, snapshots."""
 
 from functools import cache
 from typing import BinaryIO
@@ -28,6 +28,14 @@ class ObjectStore:
         except self.client.exceptions.NoSuchKey:
             raise MissingObject(key) from None
         return obj["Body"], obj["ContentLength"]
+
+    def keys(self, prefix: str) -> list[str]:
+        """Every key under prefix, in key order."""
+        found: list[str] = []
+        paginator = self.client.get_paginator("list_objects_v2")
+        for page in paginator.paginate(Bucket=self.bucket, Prefix=prefix):
+            found.extend(item["Key"] for item in page.get("Contents", []))
+        return sorted(found)
 
 
 @cache

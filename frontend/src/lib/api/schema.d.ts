@@ -242,6 +242,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/funds/{fund_code}/snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Snapshots
+         * @description The fund's saved results, newest first.
+         */
+        get: operations["list_snapshots_funds__fund_code__snapshots_get"];
+        put?: never;
+        /**
+         * Save Snapshot
+         * @description Compute the fund's exposure now and keep it, with what it used. It is never changed.
+         */
+        post: operations["save_snapshot_funds__fund_code__snapshots_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/funds/{fund_code}/snapshots/{snapshot_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Snapshot */
+        get: operations["get_snapshot_funds__fund_code__snapshots__snapshot_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -777,6 +818,140 @@ export interface components {
             /** Weight */
             weight: number;
         };
+        /** Snapshot */
+        Snapshot: {
+            /** Id */
+            id: string;
+            /** Fund Code */
+            fund_code: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Note */
+            note: string;
+            /** Created By */
+            created_by: string;
+            /** Code Version */
+            code_version: string;
+            /** As Of */
+            as_of: string | null;
+            /** Reference Date */
+            reference_date: string | null;
+            /** Total */
+            total: number;
+            /** Coverage */
+            coverage: number;
+            /** Cutoff */
+            cutoff: number;
+            /** Runs */
+            runs: components["schemas"]["SnapshotRun"][];
+            result: components["schemas"]["ExposureResponse"];
+        };
+        /**
+         * SnapshotDecision
+         * @description A reviewer decision on a run, as it was when the snapshot was taken.
+         */
+        SnapshotDecision: {
+            /** Id */
+            id: number;
+            /** Row No */
+            row_no: number | null;
+            /** Field */
+            field: string | null;
+            /** Old Value */
+            old_value: string | null;
+            /** New Value */
+            new_value: string | null;
+            /** Note */
+            note: string;
+            /** Created By */
+            created_by: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** SnapshotInput */
+        SnapshotInput: {
+            /**
+             * Note
+             * @description Why this result is kept, e.g. 'before fixing TPC 6'
+             */
+            note: string;
+            /** Created By */
+            created_by: string;
+            /** As Of */
+            as_of?: string | null;
+            /**
+             * Cutoff
+             * @default 0.0005
+             */
+            cutoff: number;
+        };
+        /**
+         * SnapshotRun
+         * @description One report the result used: which run of which PDF, and what was decided on it.
+         */
+        SnapshotRun: {
+            /** Fund Code */
+            fund_code: string;
+            /** Period End */
+            period_end: string | null;
+            /** Extraction Run Id */
+            extraction_run_id: string | null;
+            /** Document Id */
+            document_id: number | null;
+            /** Pdf Sha256 */
+            pdf_sha256: string | null;
+            /** Original Filename */
+            original_filename: string | null;
+            /** Model */
+            model: string | null;
+            /** Prompt Version */
+            prompt_version: string | null;
+            /** Kap Url */
+            kap_url?: string | null;
+            /** Published At */
+            published_at?: string | null;
+            /** Revision */
+            revision?: string | null;
+            /** Text Source */
+            text_source?: string | null;
+            /**
+             * Decisions
+             * @default []
+             */
+            decisions: components["schemas"]["SnapshotDecision"][];
+        };
+        /** SnapshotSummary */
+        SnapshotSummary: {
+            /** Id */
+            id: string;
+            /** Fund Code */
+            fund_code: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Note */
+            note: string;
+            /** Created By */
+            created_by: string;
+            /** Code Version */
+            code_version: string;
+            /** As Of */
+            as_of: string | null;
+            /** Reference Date */
+            reference_date: string | null;
+            /** Total */
+            total: number;
+            /** Coverage */
+            coverage: number;
+        };
         /**
          * Status
          * @enum {string}
@@ -1297,6 +1472,118 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["FundPeriods"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_snapshots_funds__fund_code__snapshots_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fund_code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SnapshotSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_snapshot_funds__fund_code__snapshots_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fund_code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SnapshotInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Snapshot"];
+                };
+            };
+            /** @description No result to save for the fund */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_snapshot_funds__fund_code__snapshots__snapshot_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fund_code: string;
+                snapshot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Snapshot"];
+                };
+            };
+            /** @description No such snapshot */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
