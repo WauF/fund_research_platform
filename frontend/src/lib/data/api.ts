@@ -13,6 +13,7 @@ import {
   type HoldingsOut,
   type HoldingsQuery,
   type PdfFile,
+  type RiskResponse,
   type Result,
   type ReviewInput,
   type RunOut,
@@ -168,4 +169,11 @@ export function getExposure(
   const params = new URLSearchParams({ include_graph: String(options.includeGraph) });
   if (options.compareWith) params.set("compare_with", options.compareWith);
   return json(`/funds/${encodeURIComponent(fundCode)}/exposure?${params}`);
+}
+
+/** GET /funds/{code}/risk (#70). Not served yet: compose keeps the risk feature on mock data. */
+export function getRisk(fundCode: string, options: { asOf?: string } = {}): Promise<Result<RiskResponse>> {
+  const params = new URLSearchParams({ weeks: "104" });
+  if (options.asOf) params.set("as_of", options.asOf);
+  return json(`/funds/${encodeURIComponent(fundCode)}/risk?${params}`);
 }

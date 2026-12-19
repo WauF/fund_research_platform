@@ -93,7 +93,7 @@ TEST_DATABASE_URL="postgresql+psycopg://fund:<şifre>@127.0.0.1:5432/fund_test" 
 
 ### Frontend: mock ve gerçek veri
 
-Frontend her özelliği (`documents`, `holdings`, `pdf`, `corrections`, `exposure`) ayrı ayrı mock
+Frontend her özelliği (`documents`, `holdings`, `pdf`, `corrections`, `exposure`, `risk`) ayrı ayrı mock
 veriden ya da backend'den okuyabilir. Değişkenler yalnızca Next.js sunucusunda, istek anında
 okunur; tarayıcı backend'i hiç çağırmaz. Aynı build her değerle çalışır.
 
@@ -117,8 +117,8 @@ npm run dev
 DATA_SOURCE=api MOCK_FEATURES= API_URL=http://localhost:8000 npm run dev
 ```
 
-`docker compose` varsayılan olarak `DATA_SOURCE=api` ve boş `MOCK_FEATURES`
-kullanır. Bir özelliği geçici olarak mock çalıştırmak için listeye ekleyin. Compose, mock `pdf` özelliği
+`docker compose` varsayılan olarak `DATA_SOURCE=api` ve `MOCK_FEATURES=risk` kullanır: risk uç noktası
+(`GET /funds/{kod}/risk`, #70) gelene kadar risk ekranı örnek veriyle çalışır ve başlıkta `MOCK: risk` görünür. Bir özelliği geçici olarak mock çalıştırmak için listeye ekleyin. Compose, mock `pdf` özelliği
 için `./data/raw` klasörünü `web` konteynerine salt-okunur bağlar (`MOCK_PDF_DIR=/data/raw`).
 Haftalık raporlar (`<KOD>/haftalik/`) bu yolla bulunmaz; demo için aylık raporları kullanın.
 

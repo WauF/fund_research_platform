@@ -1,0 +1,277 @@
+{
+ "root_fund": "IRF",
+ "reference_date": "2026-10-02",
+ "as_of": null,
+ "start": "2024-10-11",
+ "end": "2026-10-02",
+ "weeks": 104,
+ "variance": 1.8083047644400004e-05,
+ "volatility": 0.004252416682828719,
+ "annual_volatility": 0.030664612789154867,
+ "coverage": {
+  "observed": 0.16601815823605706,
+  "proxy": 0.6407263294422827,
+  "none": 0.19325551232166016
+ },
+ "leaves": [
+  {
+   "key": "ISIN:TRATHYAO91M5",
+   "label": "TÜRK HAVA YOLLARI",
+   "weight": 0.031,
+   "status": "proxy",
+   "source": "TCMB EVDS",
+   "proxy_for": "BIST 100 getiri endeksi",
+   "volatility": 0.041,
+   "contribution": 4.951538922e-06,
+   "share": 0.27382214654139914
+  },
+  {
+   "key": "ISIN:TRAASELS91H2",
+   "label": "ASELSAN",
+   "weight": 0.027,
+   "status": "proxy",
+   "source": "TCMB EVDS",
+   "proxy_for": "BIST 100 getiri endeksi",
+   "volatility": 0.041,
+   "contribution": 4.312630674e-06,
+   "share": 0.23849025666508955
+  },
+  {
+   "key": "ISIN:TRAGARAN91N1",
+   "label": "GARANTİ BANKASI",
+   "weight": 0.022,
+   "status": "proxy",
+   "source": "TCMB EVDS",
+   "proxy_for": "BIST 100 getiri endeksi",
+   "volatility": 0.041,
+   "contribution": 3.5139953640000003e-06,
+   "share": 0.1943253943197026
+  },
+  {
+   "key": "ISIN:TRT070329T15",
+   "label": "TRT070329T15",
+   "weight": 0.061,
+   "status": "observed",
+   "source": "TCMB EVDS",
+   "proxy_for": null,
+   "volatility": 0.012,
+   "contribution": 1.972111944e-06,
+   "share": 0.10905860465454935
+  },
+  {
+   "key": "ISIN:TRT131032T13",
+   "label": "TRT131032T13",
+   "weight": 0.048,
+   "status": "observed",
+   "source": "TCMB EVDS",
+   "proxy_for": null,
+   "volatility": 0.015,
+   "contribution": 1.93788144e-06,
+   "share": 0.10716564365189445
+  },
+  {
+   "key": "ISIN:TRT190128T14",
+   "label": "TRT190128T14",
+   "weight": 0.035,
+   "status": "proxy",
+   "source": "TCMB EVDS",
+   "proxy_for": "TRT070329T15",
+   "volatility": 0.01,
+   "contribution": 9.135357000000001e-07,
+   "share": 0.050518901346969895
+  },
+  {
+   "key": "ISIN:TRD150727T12",
+   "label": "TRD150727T12",
+   "weight": 0.019,
+   "status": "observed",
+   "source": "TCMB EVDS",
+   "proxy_for": null,
+   "volatility": 0.006,
+   "contribution": 2.91632748e-07,
+   "share": 0.0161274113597944
+  },
+  {
+   "key": "CASH:TRY",
+   "label": "Nakit ve mevduat (TRY)",
+   "weight": 0.266,
+   "status": "proxy",
+   "source": "TCMB EVDS",
+   "proxy_for": "TL mevduat faizi (1 aya kadar vadeli)",
+   "volatility": 0.0009,
+   "contribution": 1.337331492e-07,
+   "share": 0.007395498360112697
+  },
+  {
+   "key": "REPO:TRT061228T16",
+   "label": "Repo (TRT061228T16)",
+   "weight": 0.074,
+   "status": "proxy",
+   "source": "TCMB EVDS",
+   "proxy_for": "BIST TLREF endeksi",
+   "volatility": 0.0011,
+   "contribution": 3.66645136e-08,
+   "share": 0.002027562738372497
+  },
+  {
+   "key": "ISIN:TRFAYTZ22718",
+   "label": "FB AYTEMİZ YATIRIM BANKASI",
+   "weight": 0.039,
+   "status": "proxy",
+   "source": "TCMB EVDS",
+   "proxy_for": "BIST TLREF endeksi",
+   "volatility": 0.0011,
+   "contribution": 1.93231896e-08,
+   "share": 0.001068580362115235
+  }
+ ],
+ "excluded": [
+  {
+   "key": "FUND:RPF",
+   "label": "RPF (açılamadı)",
+   "weight": 0.011,
+   "reason": "no_series"
+  },
+  {
+   "key": "NAME:IRF FON DUZEYI DIGER VARLIK VE YUKUMLULUKLER",
+   "label": "Fon düzeyi diğer varlık ve yükümlülükler (IRF)",
+   "weight": 0.125,
+   "reason": "no_series"
+  },
+  {
+   "key": "ISIN:US46434V6478",
+   "label": "iShares Gold Trust",
+   "weight": 0.004,
+   "reason": "no_series"
+  },
+  {
+   "key": "ISIN:TRT200130T11",
+   "label": "TRT200130T11",
+   "weight": 0.009,
+   "reason": "short"
+  }
+ ],
+ "correlation": {
+  "items": [
+   {
+    "key": "PROXY:TL mevduat faizi (1 aya kadar vadeli)",
+    "label": "TL mevduat faizi (1 aya kadar vadeli)",
+    "weight": 0.266,
+    "proxy_for": "TL mevduat faizi (1 aya kadar vadeli)",
+    "members": 1
+   },
+   {
+    "key": "ISIN:TRT070329T15",
+    "label": "TRT070329T15",
+    "weight": 0.061,
+    "proxy_for": null,
+    "members": 1
+   },
+   {
+    "key": "ISIN:TRT131032T13",
+    "label": "TRT131032T13",
+    "weight": 0.048,
+    "proxy_for": null,
+    "members": 1
+   },
+   {
+    "key": "PROXY:BIST TLREF endeksi",
+    "label": "BIST TLREF endeksi",
+    "weight": 0.11299999999999999,
+    "proxy_for": "BIST TLREF endeksi",
+    "members": 2
+   },
+   {
+    "key": "PROXY:BIST 100 getiri endeksi",
+    "label": "BIST 100 getiri endeksi",
+    "weight": 0.07999999999999999,
+    "proxy_for": "BIST 100 getiri endeksi",
+    "members": 3
+   },
+   {
+    "key": "ISIN:TRT190128T14",
+    "label": "TRT190128T14",
+    "weight": 0.035,
+    "proxy_for": null,
+    "members": 1
+   },
+   {
+    "key": "ISIN:TRD150727T12",
+    "label": "TRD150727T12",
+    "weight": 0.019,
+    "proxy_for": null,
+    "members": 1
+   }
+  ],
+  "values": [
+   [
+    1.0,
+    0.06,
+    0.06,
+    0.06,
+    0.06,
+    0.06,
+    0.06
+   ],
+   [
+    0.06,
+    1.0,
+    0.78,
+    0.06,
+    0.31,
+    0.78,
+    0.78
+   ],
+   [
+    0.06,
+    0.78,
+    1.0,
+    0.06,
+    0.31,
+    0.78,
+    0.78
+   ],
+   [
+    0.06,
+    0.06,
+    0.06,
+    1.0,
+    0.06,
+    0.06,
+    0.06
+   ],
+   [
+    0.06,
+    0.31,
+    0.31,
+    0.06,
+    1.0,
+    0.31,
+    0.31
+   ],
+   [
+    0.06,
+    0.78,
+    0.78,
+    0.06,
+    0.31,
+    1.0,
+    0.78
+   ],
+   [
+    0.06,
+    0.78,
+    0.78,
+    0.06,
+    0.31,
+    0.78,
+    1.0
+   ]
+  ]
+ },
+ "source": "TCMB EVDS",
+ "warnings": [
+  "Fonun %19.3'i hesaba girmedi (4 yaprak); σ² yalnızca kalan yaprakların riskidir, fonun toplam riski değildir.",
+  "Paylar tek tek değil, BIST 100 getiri endeksiyle temsil ediliyor: aralarındaki korelasyon vekilin sonucudur (karar 0016)."
+ ]
+}

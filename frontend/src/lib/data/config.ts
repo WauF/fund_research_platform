@@ -3,7 +3,7 @@
 // browser (no NEXT_PUBLIC_ prefix).
 import { connection } from "next/server";
 
-export const FEATURES = ["documents", "holdings", "pdf", "corrections", "exposure"] as const;
+export const FEATURES = ["documents", "holdings", "pdf", "corrections", "exposure", "risk"] as const;
 export type Feature = (typeof FEATURES)[number];
 
 export const DATA_SOURCES = ["mock", "api"] as const;

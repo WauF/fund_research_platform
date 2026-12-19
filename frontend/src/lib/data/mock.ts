@@ -10,6 +10,7 @@ import exposureIrfJson from "@/lib/mock/data/exposure-IRF.json";
 import holdings1Json from "@/lib/mock/data/holdings-1.json";
 import holdings2Json from "@/lib/mock/data/holdings-2.json";
 import runs1Json from "@/lib/mock/data/runs-1.json";
+import riskIrfJson from "@/lib/mock/data/risk-IRF.json";
 import runs2Json from "@/lib/mock/data/runs-2.json";
 
 import {
@@ -24,6 +25,7 @@ import {
   type HoldingsOut,
   type HoldingsQuery,
   type PdfFile,
+  type RiskResponse,
   type Result,
   type ReviewInput,
   type RunOut,
@@ -217,4 +219,14 @@ export async function getExposure(
   const exposure = exposures[fundCode];
   if (!exposure) return notFound(`no exposure for fund ${fundCode}`);
   return ok(options.includeGraph ? exposure : { ...exposure, graph: null });
+}
+
+// --- risk (#70): one self-consistent answer for IRF, until the endpoint exists ---
+
+const risks: Record<string, RiskResponse> = { IRF: riskIrfJson as RiskResponse };
+
+export async function getRisk(fundCode: string, options: { asOf?: string } = {}): Promise<Result<RiskResponse>> {
+  const risk = risks[fundCode];
+  if (!risk) return notFound(`no risk for fund ${fundCode}`);
+  return ok({ ...risk, as_of: options.asOf ?? null });
 }
