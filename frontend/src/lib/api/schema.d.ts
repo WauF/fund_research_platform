@@ -273,6 +273,11 @@ export interface components {
              * @description Reviewer's name
              */
             created_by: string;
+            /**
+             * @description value_fixed (the extraction misread it) or pdf_wrong (the PDF is wrong and the corrected value is what it should say)
+             * @default value_fixed
+             */
+            outcome: components["schemas"]["CorrectionOutcome"];
             field: components["schemas"]["CorrectionField"];
             /**
              * Value
@@ -297,6 +302,13 @@ export interface components {
             new_value: string | null;
             /** Note */
             note: string;
+            /**
+             * Issue Codes
+             * @description None: every issue that was open (#71)
+             */
+            issue_codes: string[] | null;
+            /** @description None: decided before #71 */
+            outcome: components["schemas"]["CorrectionOutcome"] | null;
             /** Created By */
             created_by: string;
             /**
@@ -305,6 +317,12 @@ export interface components {
              */
             created_at: string;
         };
+        /**
+         * CorrectionOutcome
+         * @description What the reviewer found (#71). None on decisions made before it was asked.
+         * @enum {string}
+         */
+        CorrectionOutcome: "value_fixed" | "pdf_wrong" | "row_missing" | "checked";
         /** DocumentOut */
         DocumentOut: {
             /** Id */
@@ -573,6 +591,11 @@ export interface components {
             message: string;
             /** Row No */
             row_no?: number | null;
+            /**
+             * After Correction
+             * @default false
+             */
+            after_correction: boolean;
         };
         /** MethodComparisonOut */
         MethodComparisonOut: {
@@ -674,8 +697,8 @@ export interface components {
              */
             currency: string;
         };
-        /** ReviewInput */
-        ReviewInput: {
+        /** ResolutionInput */
+        ResolutionInput: {
             /**
              * Note
              * @description Why: what the reviewer checked in the PDF
@@ -686,6 +709,16 @@ export interface components {
              * @description Reviewer's name
              */
             created_by: string;
+            /**
+             * Issue Codes
+             * @description The open issues this note is about; omitted: all that are open (#71)
+             */
+            issue_codes?: string[] | null;
+            /**
+             * @description checked (the record is right), pdf_wrong (the PDF itself is wrong) or row_missing (a row the report lacks or we can't read)
+             * @default checked
+             */
+            outcome: components["schemas"]["CorrectionOutcome"];
         };
         /** ReviewRowOut */
         ReviewRowOut: {
@@ -713,6 +746,8 @@ export interface components {
             effective_status: components["schemas"]["Status"];
             /** Issues */
             issues: components["schemas"]["IssueOut"][];
+            /** Open Issues */
+            open_issues: components["schemas"]["IssueOut"][];
             /** Holding Count */
             holding_count: number;
             /**
@@ -1098,7 +1133,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ReviewInput"];
+                "application/json": components["schemas"]["ResolutionInput"];
             };
         };
         responses: {
@@ -1148,7 +1183,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ReviewInput"];
+                "application/json": components["schemas"]["ResolutionInput"];
             };
         };
         responses: {

@@ -478,7 +478,8 @@ def test_exposure_uses_corrected_weight_without_changing_raw_row(client, session
         date(2026, 9, 30),
         [{"name": "Düzeltilen varlık", "asset_type": AssetType.OTHER, "weight": "0.8"}],
         "k",
-        issues=[{"code": "fixture", "message": "review", "row_no": 1}],
+        # A correction clears the check it runs again (#71), not other issues of the row.
+        issues=[{"code": "weight_value_mismatch", "message": "review", "row_no": 1}],
     )
     corrections.add_correction(
         session,

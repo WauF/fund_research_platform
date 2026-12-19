@@ -61,3 +61,11 @@ export const UNRESOLVED_REASON_LABELS: Record<string, string> = {
   no_report: "Rapor yok",
   below_cutoff: "Eşik altında",
 };
+
+// What a reviewer found (#71). Decisions made before it was asked have none.
+export const CORRECTION_OUTCOME_LABELS: Record<string, string> = {
+  value_fixed: "yanlış okunmuş, düzeltildi",
+  pdf_wrong: "PDF'in kendisi yanlış",
+  row_missing: "satır eksik, düzeltilemez",
+  checked: "kayıt doğru",
+};

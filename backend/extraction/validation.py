@@ -136,10 +136,36 @@ def _check_holding(h: Holding, pages: Sequence[str], known_isins: set[str] | Non
             hint = f"; did you mean {match}?" if match else ""
             add("isin_unknown", f"{h.isin} is not a known ISIN{hint}")
 
-    # A domestic fund or ETF needs its KAP code for look-through; a foreign ETF is a leaf.
+    if _fund_code_missing(h):
+        add("fund_code_missing", FUND_CODE_MISSING)
+    return issues
+
+
+FUND_CODE_MISSING = "fund or ETF row without held_fund_code: look-through stops here"
+
+
+def _fund_code_missing(h: Holding) -> bool:
+    """A domestic fund or ETF needs its KAP code for look-through; a foreign ETF is a leaf."""
     domestic = h.isin is None or h.isin.startswith("TR")
-    if h.asset_type in FUND_LIKE and domestic and h.held_fund_code is None:
-        add("fund_code_missing", "fund or ETF row without held_fund_code: look-through stops here")
+    return h.asset_type in FUND_LIKE and domestic and h.held_fund_code is None
+
+
+def check_corrected_row(h: Holding, summary: ReportSummary | None) -> list[Issue]:
+    """The checks a reviewer's correction can change, run again on the corrected row (#71).
+
+    Only checks that read the corrected fields and nothing but the row and the report's totals:
+    the ISIN's check digit, a fund row's KAP code, and the weight against value / base. The checks
+    against the PDF's text (quote, printed value, sign) stay as extracted: a reviewer may correct a
+    value on purpose because the PDF itself is wrong. storage.corrections.RECHECKED lists which
+    corrected field reruns which of these.
+    """
+    issues = []
+    if h.isin is not None and not isin_mod.is_valid(h.isin):
+        issues.append(Issue("isin_check_digit", f"{h.isin} fails the ISIN check digit", h.row_no))
+    if _fund_code_missing(h):
+        issues.append(Issue("fund_code_missing", FUND_CODE_MISSING, h.row_no))
+    if summary is not None:
+        issues.extend(_check_row_weights([h], summary))
     return issues
 
 
@@ -280,6 +306,30 @@ def _check_totals(holdings: Sequence[Holding], summary: ReportSummary) -> list[I
                 )
             )
     return issues
+
+
+def check_corrected_totals(
+    holdings: Sequence[Holding], summary: ReportSummary
+) -> tuple[list[Issue], set[str]]:
+    """The report totals a reviewer's value or weight correction can change, run again (#71).
+
+    Returns the issues found and the codes that could be checked at all: the weight total needs one
+    known weight basis, the value total a portfolio value. A code that can't be checked keeps its
+    original issue (storage.corrections), rather than disappearing because nothing looked.
+    """
+    found = [
+        issue
+        for issue in _check_totals(holdings, summary)
+        if issue.code in ("holdings_value_mismatch", "weights_mismatch")
+    ]
+    checked = set()
+    valued = [h for h in holdings if h.asset_type is not AssetType.DERIVATIVE and h.weight != 0]
+    if summary.portfolio_value and valued:
+        checked.add("holdings_value_mismatch")
+    bases = {h.weight_basis for h in holdings}
+    if len(bases) == 1 and next(iter(bases)) in (WeightBasis.PORTFOLIO, WeightBasis.TOTAL):
+        checked.add("weights_mismatch")
+    return found, checked
 
 
 def validate_report(

@@ -6,7 +6,7 @@
 import { refresh } from "next/cache";
 
 import { ConfigError, saveCorrection, saveResolution, type Result } from "@/lib/data";
-import type { Correction, CorrectionField } from "@/lib/data/types";
+import type { Correction, CorrectionField, CorrectionOutcome } from "@/lib/data/types";
 import { validateCorrectionValue } from "@/lib/corrections";
 import { CORRECTION_FIELDS } from "@/lib/labels";
 
@@ -20,6 +20,8 @@ type Review = {
 
 export type SaveCorrectionRequest = Review & {
   rowNo: number;
+  /** value_fixed: the extraction misread it; pdf_wrong: the PDF itself is wrong (#71). */
+  outcome: CorrectionOutcome;
   field: string;
   /** The text that the user wrote, in Turkish format. */
   value: string;
@@ -28,6 +30,9 @@ export type SaveCorrectionRequest = Review & {
 export type SaveResolutionRequest = Review & {
   /** null: the report as a whole (its report-level issues). */
   rowNo: number | null;
+  /** The open issues the note is about; null: all of them (a flag with no recorded issue). */
+  issueCodes: string[] | null;
+  outcome: CorrectionOutcome;
 };
 
 export type FieldErrors = { value?: string; note?: string; createdBy?: string };
@@ -84,7 +89,10 @@ export async function saveCorrectionAction(request: SaveCorrectionRequest): Prom
       fieldErrors: { ...errors, value: parsed.ok ? undefined : parsed.error },
     };
   }
-  const input = { field, value: parsed.value, note, created_by: createdBy };
+  if (request.outcome !== "value_fixed" && request.outcome !== "pdf_wrong") {
+    return { ok: false, message: "Geçersiz sonuç." };
+  }
+  const input = { field, value: parsed.value, note, created_by: createdBy, outcome: request.outcome };
   return save(() => saveCorrection(documentId, runId, rowNo, input), "Düzeltme");
 }
 
@@ -95,6 +103,13 @@ export async function saveResolutionAction(request: SaveResolutionRequest): Prom
   }
   const { note, createdBy, errors } = checkReview(request);
   if (errors.note || errors.createdBy) return { ok: false, message: "Girdiyi düzeltin.", fieldErrors: errors };
-  const input = { note, created_by: createdBy };
+  if (!(["checked", "pdf_wrong", "row_missing"] as string[]).includes(request.outcome)) {
+    return { ok: false, message: "Geçersiz sonuç." };
+  }
+  const codes = request.issueCodes;
+  if (codes !== null && (!Array.isArray(codes) || codes.length === 0)) {
+    return { ok: false, message: "Notun hangi sorunlar için olduğunu seçin." };
+  }
+  const input = { note, created_by: createdBy, outcome: request.outcome, issue_codes: codes };
   return save(() => saveResolution(documentId, runId, rowNo, input), "Çözüm");
 }

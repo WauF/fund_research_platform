@@ -533,7 +533,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ReviewInput"
+                "$ref": "#/components/schemas/ResolutionInput"
               }
             }
           }
@@ -602,7 +602,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ReviewInput"
+                "$ref": "#/components/schemas/ResolutionInput"
               }
             }
           }
@@ -817,6 +817,11 @@
             "title": "Created By",
             "description": "Reviewer's name"
           },
+          "outcome": {
+            "$ref": "#/components/schemas/CorrectionOutcome",
+            "description": "value_fixed (the extraction misread it) or pdf_wrong (the PDF is wrong and the corrected value is what it should say)",
+            "default": "value_fixed"
+          },
           "field": {
             "$ref": "#/components/schemas/CorrectionField"
           },
@@ -891,6 +896,32 @@
             "type": "string",
             "title": "Note"
           },
+          "issue_codes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Codes",
+            "description": "None: every issue that was open (#71)"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CorrectionOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None: decided before #71"
+          },
           "created_by": {
             "type": "string",
             "title": "Created By"
@@ -909,10 +940,23 @@
           "old_value",
           "new_value",
           "note",
+          "issue_codes",
+          "outcome",
           "created_by",
           "created_at"
         ],
         "title": "CorrectionOut"
+      },
+      "CorrectionOutcome": {
+        "type": "string",
+        "enum": [
+          "value_fixed",
+          "pdf_wrong",
+          "row_missing",
+          "checked"
+        ],
+        "title": "CorrectionOutcome",
+        "description": "What the reviewer found (#71). None on decisions made before it was asked."
       },
       "DocumentOut": {
         "properties": {
@@ -1673,6 +1717,11 @@
               }
             ],
             "title": "Row No"
+          },
+          "after_correction": {
+            "type": "boolean",
+            "title": "After Correction",
+            "default": false
           }
         },
         "type": "object",
@@ -1823,7 +1872,7 @@
         "title": "ReportSummary",
         "description": "Fund total value table (section IV). The total tolerance check relies on these.\n\nSome reports print liabilities as a positive number (Garanti, Ziraat); here they are always\nzero or negative. Fixing the sign is the parser's job."
       },
-      "ReviewInput": {
+      "ResolutionInput": {
         "properties": {
           "note": {
             "type": "string",
@@ -1837,6 +1886,26 @@
             "minLength": 2,
             "title": "Created By",
             "description": "Reviewer's name"
+          },
+          "issue_codes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Codes",
+            "description": "The open issues this note is about; omitted: all that are open (#71)"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/CorrectionOutcome",
+            "description": "checked (the record is right), pdf_wrong (the PDF itself is wrong) or row_missing (a row the report lacks or we can't read)",
+            "default": "checked"
           }
         },
         "type": "object",
@@ -1844,7 +1913,7 @@
           "note",
           "created_by"
         ],
-        "title": "ReviewInput"
+        "title": "ResolutionInput"
       },
       "ReviewRowOut": {
         "properties": {
@@ -1908,6 +1977,13 @@
             "type": "array",
             "title": "Issues"
           },
+          "open_issues": {
+            "items": {
+              "$ref": "#/components/schemas/IssueOut"
+            },
+            "type": "array",
+            "title": "Open Issues"
+          },
           "holding_count": {
             "type": "integer",
             "title": "Holding Count"
@@ -1927,6 +2003,7 @@
           "status",
           "effective_status",
           "issues",
+          "open_issues",
           "holding_count",
           "created_at"
         ],

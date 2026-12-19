@@ -8,7 +8,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import type { CorrectionField } from "@/lib/data/types";
 import type { Correction, Holding, IssueOut, ReportSummary } from "@/lib/data/types";
 import { formatFieldValue, isReviewed, latestCorrections } from "@/lib/corrections";
-import { CORRECTION_FIELD_LABELS, REPORT_KIND_LABELS, WEIGHT_BASIS_LABELS } from "@/lib/labels";
+import { CORRECTION_FIELD_LABELS, CORRECTION_OUTCOME_LABELS, REPORT_KIND_LABELS, WEIGHT_BASIS_LABELS } from "@/lib/labels";
 import { formatDate, formatDateTime } from "@/lib/format";
 
 import { CorrectedValue } from "./CorrectedValue";
@@ -62,8 +62,8 @@ export function RowPanel({
   }
 
   const latest = latestCorrections(corrections).get(rowNo) ?? {};
-  // The backend refuses a resolution for a row with no issue and no flag; one decision is enough.
-  const canResolve = !isReviewed(corrections, rowNo) && (issues.length > 0 || row.status === "needs_review");
+  // issues are the row's open ones (#71). A row flagged for no recorded reason needs one note.
+  const canResolve = issues.length > 0 || (row.status === "needs_review" && !isReviewed(corrections, rowNo));
   const corrected = (field: CorrectionField) => (
     <CorrectedValue field={field} value={row[field] ?? null} correction={latest[field]} align="start" />
   );
@@ -98,7 +98,7 @@ export function RowPanel({
         </dl>
 
         {issues.length > 0 && (
-          <Notice tone="warning" title={`${issues.length} sorun`}>
+          <Notice tone="warning" title={`${issues.length} açık sorun`}>
             <div className="mt-2">
               <IssueList issues={issues} />
             </div>
@@ -120,7 +120,7 @@ export function RowPanel({
                 <li key={item.id} className="px-3 py-2">
                   {item.field === null ? (
                     <p>
-                      <span className="font-medium">Sorun incelendi</span>, değer değişmedi{" "}
+                      <span className="font-medium">{item.issue_codes ? "Seçilen sorunlar incelendi" : "Sorun incelendi"}</span>, değer değişmedi{" "}
                       <StatusBadge status="ok" label="çözüldü" />
                     </p>
                   ) : (
@@ -129,6 +129,12 @@ export function RowPanel({
                       <s className="text-zinc-400">{formatFieldValue(item.field, item.old_value)}</s> →{" "}
                       <span className="font-semibold text-sky-800">{formatFieldValue(item.field, item.new_value)}</span>{" "}
                       <StatusBadge status="corrected" label="düzeltildi" />
+                    </p>
+                  )}
+                  {(item.outcome || item.issue_codes) && (
+                    <p className="text-xs text-zinc-500">
+                      {item.outcome && (CORRECTION_OUTCOME_LABELS[item.outcome] ?? item.outcome)}
+                      {item.issue_codes && ` · yalnız: ${item.issue_codes.join(", ")}`}
                     </p>
                   )}
                   <p className="text-xs text-zinc-600">
@@ -141,7 +147,7 @@ export function RowPanel({
         )}
 
         <CorrectionForm documentId={documentId} runId={runId} row={row} summary={summary} />
-        {canResolve && <ResolveForm documentId={documentId} runId={runId} rowNo={rowNo} />}
+        {canResolve && <ResolveForm documentId={documentId} runId={runId} rowNo={rowNo} issues={issues} />}
         {correctionsMock && (
           <p className="text-xs text-fuchsia-800">Düzeltmeler şu an mock: sunucu yeniden başlayınca silinir.</p>
         )}
