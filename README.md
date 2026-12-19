@@ -129,9 +129,18 @@ run'ını çoğaltmaz:
 ```bash
 docker compose up -d --build
 cd backend
-uv run python -m scripts.ingest_corpus
+set -a; . ../.env; set +a                     # veritabanı ve SeaweedFS adresleri
+uv run python -m scripts.ingest_corpus        # standart şablonlar (baseline)
+uv run python -m scripts.ingest_corpus --llm  # kayıtlı LLM çıkarımları (tests/recorded/)
+uv run python -m scripts.import_reviews       # reviewer kararları (data/review_decisions.json)
 # Web: http://localhost:3000/funds/IRF
 ```
+
+Reviewer kararları kendi veritabanınızda ekrandan verildiyse `scripts.export_reviews` onları
+`data/review_decisions.json`'a yazar; temiz bir kurulum aynı sayıları `scripts.import_reviews` ile
+alır (#67). Import her kararı yalnız gözden geçirildiği satırlara ve issue'lara uygular: çıkarım ya da
+doğrulama o zamandan beri değiştiyse kararı reddeder ve 1 ile çıkar. O kararları ekranda yeniden
+inceleyip dosyayı yeniden dışa aktarın; dosyayı elle düzeltmeyin. Tekrar çalıştırmak bir şey eklemez.
 
 ### Fon kodundan tam zincir (KAP)
 
