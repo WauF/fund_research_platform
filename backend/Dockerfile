@@ -23,7 +23,18 @@ COPY . .
 # --- Runtime stage: no uv, no build tools, non-root ---
 FROM python:3.12-slim
 
+# Research from the screen (#66, #90) reads scanned KAP reports with OCR: Tesseract with Turkish,
+# and pdftoppm (poppler-utils) to turn their pages into images.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-tur poppler-utils \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN groupadd --system app && useradd --system --gid app --no-create-home app
+
+# The code's repo root is / here (scripts.ingest_corpus.ROOT): /data/corpus.csv, /data/raw and
+# /backend/tests/recorded are mounted read-only by compose. KAP's answers are cached in
+# /data/kap_cache, a volume; made here so the volume starts out owned by app.
+RUN mkdir -p /data/kap_cache && chown app:app /data/kap_cache
 
 WORKDIR /app
 COPY --from=builder --chown=app:app /app /app

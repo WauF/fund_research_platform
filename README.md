@@ -135,6 +135,17 @@ uv run python -m scripts.ingest_corpus
 
 ### Fon kodundan tam zincir (KAP)
 
+**Ekrandan:** `/funds` sayfasında "KAP'tan araştır" ya da maruziyeti olmayan bir fonun sayfasındaki
+form. Araştırma API'de arka planda çalışır (`POST /funds/{kod}/research`, `GET /research/{id}`),
+ilerlemesi ve her fonun sonucu `research_jobs` tablosunda saklanır; sayfa bitene kadar kendini
+yeniler ve açılmayan her fon için nedenini yazar (#88, #89). Aynı anda yalnız bir araştırma çalışır;
+API yeniden başlarsa yarıda kalan araştırma "başarısız" olur ve aynı araştırmayı yeniden başlatmak
+kaldığı yerden sürer. Compose, API konteynerine `data/corpus.csv`, `data/raw/` ve
+`backend/tests/recorded/`'ı salt-okunur, KAP önbelleğini bir volume olarak bağlar; imajda Tesseract
+(Türkçe) ve `pdftoppm` vardır (#90).
+
+**Terminalden:**
+
 ```bash
 cd backend
 uv run python -m scripts.research_fund IRF --list               # KAP'taki raporlar, indirme yok

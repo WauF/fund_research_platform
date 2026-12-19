@@ -141,6 +141,18 @@ jobs:
       - name: Build images
         run: docker compose build
 
+      # Research from the screen runs inside the api container (#90): OCR tools, the repo's corpus
+      # and recordings mounted read-only, and a KAP cache it can write to.
+      - name: Research tools in the API image
+        run: |
+          langs=$(docker compose run --rm --no-deps api tesseract --list-langs 2>&1)
+          grep -qx tur <<< "$langs"
+          docker compose run --rm --no-deps api sh -c 'command -v pdftoppm'
+          docker compose run --rm --no-deps api sh -c \
+            'test -s /data/corpus.csv && test -d /data/raw/IRF && test -d /backend/tests/recorded \
+             && touch /data/kap_cache/probe && rm /data/kap_cache/probe'
+          docker image ls --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep '/api:'
+
       - name: Start stack
         run: docker compose up -d --wait --wait-timeout 180
 

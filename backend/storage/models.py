@@ -241,3 +241,35 @@ class Correction(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC), server_default=func.now()
     )
+
+
+class JobState(StrEnum):
+    """Where a research job is (#88). Only one is queued or running at a time."""
+
+    QUEUED = "queued"
+    RUNNING = "running"
+    DONE = "done"  # research_fund returned; its steps say how each fund went
+    FAILED = "failed"  # it didn't return: error says why (also an API restart mid-way)
+
+
+class ResearchJob(Base):
+    """A research started from the screen: research.chain.research_fund in the background (#88).
+
+    progress gets one entry per stage of a fund as it happens; result is the Research when done,
+    as JSON (steps with each fund's outcome, the reference date, the funds below the cut-off).
+    """
+
+    __tablename__ = "research_jobs"
+
+    id: Mapped[int] = mapped_column(BigId, primary_key=True)
+    fund_code: Mapped[str] = mapped_column(String(6), index=True)
+    as_of: Mapped[date | None] = mapped_column(Date)
+    state: Mapped[JobState] = mapped_column(str_enum(JobState, "job_state", 16))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), server_default=func.now()
+    )
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    progress: Mapped[list[dict[str, Any]]] = mapped_column(JsonColumn, default=list)
+    result: Mapped[dict[str, Any] | None] = mapped_column(JsonColumn)
+    error: Mapped[str | None] = mapped_column(Text)
