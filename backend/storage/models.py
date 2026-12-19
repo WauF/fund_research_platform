@@ -63,6 +63,42 @@ class Document(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class Revision(StrEnum):
+    """KAP keeps a corrected report listed next to the one that replaces it (decision 0015)."""
+
+    ORIGINAL = "original"
+    SUPERSEDED = "superseded"  # KAP: DUZELTILEN. Kept and readable, never used in results
+    CORRECTION = "correction"  # KAP: DUZENLENEN
+
+
+class DocumentSource(Base):
+    """Where a document was published: one row per KAP disclosure (decision 0015).
+
+    A document can have several: the same content can be published twice. The period is the one
+    declared to KAP; it can differ from what the report's header suggests, and exposure uses it.
+    """
+
+    __tablename__ = "document_sources"
+
+    id: Mapped[int] = mapped_column(BigId, primary_key=True)
+    document_id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    fund_code: Mapped[str] = mapped_column(String(6), index=True)
+    # KAP's id of the attached file; it never points to other content.
+    file_id: Mapped[str] = mapped_column(String(64), index=True)
+    url: Mapped[str] = mapped_column(String(255))
+    disclosure_index: Mapped[int] = mapped_column(BigInteger, unique=True)
+    period_start: Mapped[date] = mapped_column(Date)
+    period_end: Mapped[date] = mapped_column(Date)
+    report_kind: Mapped[ReportKind] = mapped_column(str_enum(ReportKind, "report_kind", 16))
+    revision: Mapped[Revision] = mapped_column(str_enum(Revision, "revision", 16))
+    published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    fetched_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), server_default=func.now()
+    )
+
+
 class ExtractionRun(Base):
     """One extraction attempt on one document (LLM or rule-based baseline).
 
@@ -80,6 +116,9 @@ class ExtractionRun(Base):
     prompt_version: Mapped[str | None] = mapped_column(String(64))
     # The model's reply exactly as received, for reproducibility. None for the baseline.
     raw_output: Mapped[str | None] = mapped_column(Text)
+    # Where the page text came from: "pdfplumber" or "ocr: <engine>, ..." (extraction.pdf_text).
+    # A reviewer must know when quotes were checked against OCR. None: saved before 0004.
+    text_source: Mapped[str | None] = mapped_column(String(128))
     # needs_review if any check failed or any record needs review; ok otherwise.
     status: Mapped[Status] = mapped_column(str_enum(Status, "status", 16))
     # Validation and conversion problems: [{"code", "message", "row_no"}]; row_no None = report.

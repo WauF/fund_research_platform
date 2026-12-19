@@ -37,6 +37,7 @@ def save_extraction_run(
     issues: Sequence[IssueLike | Mapping[str, Any]] = (),
     prompt_version: str | None = None,
     raw_output: str | None = None,
+    text_source: str | None = None,
 ) -> ExtractionRun:
     """Write one extraction run and all its records in a single transaction.
 
@@ -65,6 +66,7 @@ def save_extraction_run(
         model=model,
         prompt_version=prompt_version,
         raw_output=raw_output,
+        text_source=text_source,
         status=Status.NEEDS_REVIEW if issue_dicts or flagged else Status.OK,
         issues=issue_dicts,
         holdings=[HoldingRow(**h.model_dump()) for h in holdings],

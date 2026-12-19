@@ -7,7 +7,7 @@ import pytest
 
 from extraction import ingest as ingest_module
 from extraction.baseline import UnsupportedTemplate
-from extraction.ingest import BASELINE_MODEL, ingest_baseline
+from extraction.ingest import BASELINE_MODEL, ImpossibleWeight, ingest_baseline
 from schemas.holding import Status, WeightBasis
 from scripts import ingest_corpus as script
 from storage.documents import add_document, get_by_sha256
@@ -115,6 +115,21 @@ def test_corpus_uploads_and_saves(session, s3, corpus):
     assert doc.storage_key == f"pdfs/{doc.sha256}.pdf"
     assert s3.get_object(Bucket=BUCKET, Key=doc.storage_key)["Body"].read() == PDF_BYTES
     assert len(list_runs(session, doc.id)) == 1
+
+
+def test_an_impossible_weight_does_not_stop_the_batch(session, s3, corpus, monkeypatch):
+    root, rows = corpus
+    real, calls = script.ingest_baseline, []
+
+    def first_is_impossible(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            raise ImpossibleWeight("row 1 is 200.00% of the fund's total value")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(script, "ingest_baseline", first_is_impossible)
+    outcomes = script.ingest_corpus(session, ObjectStore(s3, BUCKET), [*rows, *rows], root)
+    assert [o.result for o in outcomes] == ["failed", "saved"]
 
 
 def test_corpus_skips_extracted_documents_unless_forced(session, s3, corpus):

@@ -6,6 +6,7 @@
 
 # Package A — Akif (reviewer: Yusuf Eren)
 /backend/extraction/    @Pikseel @Nlbnt03
+/backend/research/      @Pikseel @Nlbnt03
 
 # Shared schema — needs all three (3 approvals: set on the PR, CODEOWNERS can't count)
 /backend/schemas/       @Pikseel @Nlbnt03 @WauF

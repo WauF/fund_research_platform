@@ -1,0 +1,122 @@
+{
+ "IRF": [
+  {
+   "disclosureBasic": {
+    "disclosureIndex": 1706269,
+    "publishDate": "03.12.2026 18:18:10",
+    "year": 2026,
+    "donem": 11,
+    "period": "AB",
+    "isChanged": null,
+    "isBlocked": false,
+    "relatedDisclosureOid": null,
+    "stockCode": "IRF"
+   }
+  },
+  {
+   "disclosureBasic": {
+    "disclosureIndex": 1692783,
+    "publishDate": "04.11.2026 19:42:57",
+    "year": 2026,
+    "donem": 10,
+    "period": "AB",
+    "isChanged": null,
+    "isBlocked": false,
+    "relatedDisclosureOid": null,
+    "stockCode": "IRF"
+   }
+  },
+  {
+   "disclosureBasic": {
+    "disclosureIndex": 1674568,
+    "publishDate": "07.10.2026 14:06:11",
+    "year": 2026,
+    "donem": 9,
+    "period": "AB",
+    "isChanged": null,
+    "isBlocked": false,
+    "relatedDisclosureOid": null,
+    "stockCode": "IRF"
+   }
+  }
+ ],
+ "AP7": [
+  {
+   "disclosureBasic": {
+    "disclosureIndex": 1672921,
+    "publishDate": "06.10.2026 11:56:34",
+    "year": 2026,
+    "donem": 39,
+    "period": "HB",
+    "isChanged": null,
+    "isBlocked": false,
+    "relatedDisclosureOid": null,
+    "stockCode": "AP7"
+   }
+  },
+  {
+   "disclosureBasic": {
+    "disclosureIndex": 1670042,
+    "publishDate": "30.09.2026 13:03:13",
+    "year": 2026,
+    "donem": 38,
+    "period": "HB",
+    "isChanged": null,
+    "isBlocked": false,
+    "relatedDisclosureOid": null,
+    "stockCode": "AP7"
+   }
+  },
+  {
+   "disclosureBasic": {
+    "disclosureIndex": 1666681,
+    "publishDate": "22.09.2026 16:45:31",
+    "year": 2026,
+    "donem": 37,
+    "period": "HB",
+    "isChanged": "DUZENLENEN",
+    "isBlocked": false,
+    "relatedDisclosureOid": "4028328ca0b8418601a0c8eab3803ea8",
+    "stockCode": "AP7"
+   }
+  },
+  {
+   "disclosureBasic": {
+    "disclosureIndex": 1666552,
+    "publishDate": "22.09.2026 14:43:38",
+    "year": 2026,
+    "donem": 37,
+    "period": "HB",
+    "isChanged": "DUZELTILEN",
+    "isBlocked": false,
+    "relatedDisclosureOid": null,
+    "stockCode": "AP7"
+   }
+  },
+  {
+   "disclosureBasic": {
+    "disclosureIndex": 1663174,
+    "publishDate": "15.09.2026 18:13:44",
+    "year": 2026,
+    "donem": 36,
+    "period": "HB",
+    "isChanged": null,
+    "isBlocked": false,
+    "relatedDisclosureOid": null,
+    "stockCode": "AP7"
+   }
+  }
+ ],
+ "attachment_1674568": [
+  {
+   "attachments": [
+    {
+     "fileExtension": "pdf",
+     "fileName": "IRF_2026.09.pdf",
+     "objId": "4028328ca0b8418601a1160933d9617d"
+    }
+   ]
+  }
+ ],
+ "directory_html": "<script>self.__next_f.push([1,\"[{\\\"umbFundName\\\":\\\"TEB Portföy Yönetimi A.Ş. Değişken Şemsiye Fonu\\\",\\\"umbMemberOid\\\":\\\"4028e4a240f2ef4c01412adf824d0506\\\",\\\"umbMemberTitle\\\":\\\"TEB PORTFÖY YÖNETİMİ A.Ş.\\\",\\\"fundOid\\\":\\\"33E5FED7E70F00EAE0530A4A622B2AEA\\\",\\\"fundId\\\":\\\"393\\\",\\\"fundCode\\\":\\\"IDY\\\",\\\"fundName\\\":\\\"TEB PORTFÖY İKİNCİ DEĞİŞKEN FON\\\",\\\"fundType\\\":\\\"YF\\\",\\\"fundClass\\\":\\\"DG\\\",\\\"fundState\\\":\\\"Y\\\",\\\"fundExpiry\\\":\\\"VS\\\",\\\"fundMemberOid\\\":\\\"4028e4a240f2ef4c01412adf824d0506\\\",\\\"fundMemberTitle\\\":\\\"TEB PORTFÖY YÖNETİMİ A.Ş.\\\",\\\"fundCompanyCode\\\":\\\"2315\\\",\\\"umbMemberTypes\\\":\\\"FK,PYS\\\",\\\"fundMemberTypes\\\":\\\"FK,PYS\\\",\\\"nonInactiveCount\\\":2},{\\\"umbFundName\\\":\\\"İSTANBUL PORTFÖY YÖNETİMİ A.Ş. FON SEPETİ ŞEMSİYE FONU\\\",\\\"umbMemberOid\\\":\\\"4028e4a1415f4d9b01415fe3dd69373c\\\",\\\"umbMemberTitle\\\":\\\"İSTANBUL PORTFÖY YÖNETİMİ A.Ş.\\\",\\\"fundOid\\\":\\\"4028328c7da7e73c017ee942d99313bd\\\",\\\"fundId\\\":\\\"3789\\\",\\\"fundCode\\\":\\\"IRF\\\",\\\"fundName\\\":\\\"İSTANBUL PORTFÖY BİRİNCİ FON SEPETİ FONU\\\",\\\"fundType\\\":\\\"YF\\\",\\\"fundClass\\\":\\\"DG\\\",\\\"fundState\\\":\\\"Y\\\",\\\"fundExpiry\\\":\\\"VS\\\",\\\"fundMemberOid\\\":\\\"4028e4a1415f4d9b01415fe3dd69373c\\\",\\\"fundMemberTitle\\\":\\\"İSTANBUL PORTFÖY YÖNETİMİ A.Ş.\\\",\\\"fundCompanyCode\\\":\\\"2340\\\",\\\"umbMemberTypes\\\":\\\"FK,PYS\\\",\\\"fundMemberTypes\\\":\\\"FK,PYS\\\",\\\"nonInactiveCount\\\":2}]\"])</script>"
+}

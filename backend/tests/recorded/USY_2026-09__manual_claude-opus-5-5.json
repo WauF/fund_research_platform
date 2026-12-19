@@ -1,7 +1,7 @@
 {
  "fund_code": "USY",
- "period_start": "2026-09-28",
- "period_end": "2026-10-04",
+ "period_start": "2026-10-05",
+ "period_end": "2026-10-09",
  "report_kind": "weekly",
  "pdf_path": "data/raw/USY/USY_2026-09.pdf",
  "pdf_sha256": "633441505e6ffaada9f81af414549673596448a30e88a2c100962f0a32d27140",
