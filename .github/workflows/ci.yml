@@ -131,6 +131,11 @@ jobs:
     name: docker
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # -eo pipefail instead of the default bash -e: a loader that fails while piped into tee must
+    # fail the step (#99).
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
 
@@ -188,7 +193,8 @@ jobs:
           [ "$(jq -r '.run.status' "$h")" = ok ]
           [ "$(jq -r '[.holdings[].weight_basis] | unique | join(",")' "$h")" = total ]
           [ "$(jq -r '.holdings[] | select(.held_fund_code == "BGP") | .weight' "$h")" = 0.1059 ]
-          uv run python -m scripts.ingest_corpus IRF | grep -Eq '^IRF +skipped'
+          again=$(uv run python -m scripts.ingest_corpus IRF)
+          grep -Eq '^IRF +skipped' <<< "$again"
 
       # The review screen's PDF panel in compose: web reads the mounted data/raw (mock pdf feature)
       # for a document the api knows. Catches a missing mount or MOCK_PDF_DIR in docker-compose.yml.
@@ -209,7 +215,8 @@ jobs:
         run: |
           docker compose run --rm migrate alembic downgrade base
           docker compose run --rm migrate alembic upgrade head
-          docker compose run --rm migrate alembic current | grep -q '(head)'
+          current=$(docker compose run --rm migrate alembic current)
+          grep -q '(head)' <<< "$current"
 
       - name: Logs on failure
         if: failure()
