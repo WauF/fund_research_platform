@@ -173,8 +173,15 @@ jobs:
             echo "::warning::Some review decisions were refused (see this step): the instance's numbers may not be the reviewed ones."
           fi
 
+      # A version that loads the review decisions must open IRF at the reviewed coverage (#99):
+      # 95,95 % on a clean load with today's decisions (#105). Older versions are not held to it.
       - name: Smoke test
-        run: bash tools/deploy/smoke.sh "$VERSION" | tee "$RUNNER_TEMP/smoke.txt"
+        run: |
+          set -o pipefail
+          if [ -f target/backend/scripts/import_reviews.py ]; then
+            export EXPECT_IRF_COVERAGE=0.95
+          fi
+          bash tools/deploy/smoke.sh "$VERSION" | tee "$RUNNER_TEMP/smoke.txt"
 
       - name: Summary
         if: always()
