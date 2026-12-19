@@ -110,9 +110,9 @@ def test_llm_output_with_a_missing_weight_still_builds_a_graph():
 
 
 def test_money_market_rows_from_the_database_are_one_leaf(session):
-    # Item 4: TPP/BPP rows have no ISIN, so the graph keys them by name. With the whole printed
-    # line as the name, PKV's 64 BPP/TPP placements were 64 leaves. Through the database (C) into
-    # the graph (B) they must be one leaf per market, with the same total weight.
+    # Item 4: TPP/BPP rows have no ISIN, so the graph keys them by name (REPO:, #61). With the
+    # whole printed line as the name, PKV's 64 BPP/TPP placements were 64 leaves. Through the
+    # database (C) into the graph (B) they must be one leaf per market, with the same total weight.
     pdf = ROOT / "data/raw/PKV/haftalik/PKV_2026-09-07_2026-09-11.pdf"
     meta = ReportMeta("PKV", date(2026, 9, 7), date(2026, 9, 11), ReportKind.WEEKLY)
     doc, _ = add_document(
@@ -127,4 +127,4 @@ def test_money_market_rows_from_the_database_are_one_leaf(session):
     leaves = {key: w for _, key, w in graph.out_edges("FUND:PKV", data="weight")}
     assert len(leaves) == 9
     expected = sum(float(r.weight) for r in money_market)
-    assert leaves["NAME:BPP"] + leaves["NAME:TPP"] == pytest.approx(expected)
+    assert leaves["REPO:BPP"] + leaves["REPO:TPP"] == pytest.approx(expected)

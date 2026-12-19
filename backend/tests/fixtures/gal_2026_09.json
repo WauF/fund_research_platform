@@ -10695,7 +10695,7 @@
       "ISIN:TRDEMVK62920": 0.000149712195,
       "ISIN:TRDEMVK72838": 0.00065593265,
       "ISIN:TRD080927T34": 0.005122064818,
-      "NAME:TERS REPO": 0.186962346961,
+      "REPO:TERS REPO": 0.186962346961,
       "NAME:TAKASBANK BORSA PARA PİYASASI (TBPP)": 0.003222727242,
       "CASH:TRY": 0.468842233384
     },
@@ -10707,7 +10707,7 @@
         "weight": 0.468842
       },
       {
-        "key": "NAME:TERS REPO",
+        "key": "REPO:TERS REPO",
         "name": "TERS REPO",
         "weight": 0.186962
       },

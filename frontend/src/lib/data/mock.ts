@@ -46,15 +46,18 @@ function hhi(weights: number[]): number {
     : weights.reduce((sum, weight) => sum + (Math.abs(weight) / total) ** 2, 0);
 }
 
+// Same row set as the backend (#61): cash and deposits (CASH:*) stay out of HHI, shown apart.
+const isCash = (key: string) => key.startsWith("CASH:");
+const sumOf = (weights: number[]) => weights.reduce((sum, weight) => sum + weight, 0);
+
 function exposureMock(value: unknown): ExposureResponse {
-  const exposure = value as Omit<ExposureResponse, "analytics" | "overlap">;
-  const direct = exposure.graph?.edges
-    .filter((edge) => edge.source === `FUND:${exposure.root_fund}`)
-    .map((edge) => edge.weight) ?? [];
-  const directHhi = hhi(direct);
-  const lookthroughHhi = hhi(exposure.exposures.map((row) => row.weight));
+  const exposure = value as Omit<ExposureResponse, "analytics" | "overlap" | "coverage_parts">;
+  const direct = exposure.graph?.edges.filter((edge) => edge.source === `FUND:${exposure.root_fund}`) ?? [];
+  const directHhi = hhi(direct.filter((edge) => !isCash(edge.target)).map((edge) => edge.weight));
+  const lookthroughHhi = hhi(exposure.exposures.filter((row) => !isCash(row.key)).map((row) => row.weight));
   return {
     ...exposure,
+    coverage_parts: { instruments: exposure.coverage, fund_level: 0, unexplained: 0, unresolved: 1 - exposure.coverage },
     params: { ...exposure.params, compare_with: null },
     analytics: {
       method_comparison: {
@@ -68,6 +71,8 @@ function exposureMock(value: unknown): ExposureResponse {
         direct: directHhi,
         lookthrough: lookthroughHhi,
         change: lookthroughHhi - directHhi,
+        cash_direct: sumOf(direct.filter((edge) => isCash(edge.target)).map((edge) => edge.weight)),
+        cash_lookthrough: sumOf(exposure.exposures.filter((row) => isCash(row.key)).map((row) => row.weight)),
       },
     },
     overlap: null,

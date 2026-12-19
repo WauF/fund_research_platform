@@ -305,6 +305,20 @@ export interface components {
              */
             created_at: string;
         };
+        /**
+         * CoverageParts
+         * @description Mutlak ağırlığın parçaları; toplamları 1. ``coverage`` = instruments + fund_level.
+         */
+        CoverageParts: {
+            /** Instruments */
+            instruments: number;
+            /** Fund Level */
+            fund_level: number;
+            /** Unexplained */
+            unexplained: number;
+            /** Unresolved */
+            unresolved: number;
+        };
         /** DocumentOut */
         DocumentOut: {
             /** Id */
@@ -415,6 +429,7 @@ export interface components {
             total: number;
             /** Coverage */
             coverage: number;
+            coverage_parts: components["schemas"]["CoverageParts"];
             /** Max Date Gap Days */
             max_date_gap_days: number | null;
             /** Exposures */
@@ -468,7 +483,10 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
-        /** HhiOut */
+        /**
+         * HhiOut
+         * @description Nakit hariç enstrümanlar üzerinden HHI; nakdin payı ayrıca (#61).
+         */
         HhiOut: {
             /** Direct */
             direct: number;
@@ -476,6 +494,10 @@ export interface components {
             lookthrough: number;
             /** Change */
             change: number;
+            /** Cash Direct */
+            cash_direct: number;
+            /** Cash Lookthrough */
+            cash_lookthrough: number;
         };
         /**
          * Holding

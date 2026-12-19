@@ -18,7 +18,7 @@
   "distinct_leaves": 91,
   "leaves_reached_by_both_paths": [
    "CASH:TRY",
-   "NAME:TERS REPO"
+   "REPO:TERS REPO"
   ],
   "both_paths_detail": {
    "CASH:TRY": {
@@ -26,7 +26,7 @@
     "via_gal": 0.011818594121,
     "total": 0.015296117657
    },
-   "NAME:TERS REPO": {
+   "REPO:TERS REPO": {
     "direct_in_gtm": 0.063413508243,
     "via_gal": 0.004712954459,
     "total": 0.068126462703
@@ -37,7 +37,7 @@
    "ISIN:TRATUPRS91E8": 0.090251835599,
    "ISIN:TRAASELS91H2": 0.087668711354,
    "ISIN:TRAAKBNK91N6": 0.087154826576,
-   "NAME:TERS REPO": 0.068126462703,
+   "REPO:TERS REPO": 0.068126462703,
    "ISIN:TRAISCTR91N2": 0.046608554735,
    "ISIN:TRECOLA00011": 0.046002607044,
    "ISIN:TRAKCHOL91Q8": 0.044445316105,
@@ -161,7 +161,7 @@
     ]
    },
    {
-    "key": "NAME:TERS REPO",
+    "key": "REPO:TERS REPO",
     "name": "TERS REPO",
     "weight": 0.068126,
     "via": [

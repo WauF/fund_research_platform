@@ -914,6 +914,35 @@
         ],
         "title": "CorrectionOut"
       },
+      "CoverageParts": {
+        "properties": {
+          "instruments": {
+            "type": "number",
+            "title": "Instruments"
+          },
+          "fund_level": {
+            "type": "number",
+            "title": "Fund Level"
+          },
+          "unexplained": {
+            "type": "number",
+            "title": "Unexplained"
+          },
+          "unresolved": {
+            "type": "number",
+            "title": "Unresolved"
+          }
+        },
+        "type": "object",
+        "required": [
+          "instruments",
+          "fund_level",
+          "unexplained",
+          "unresolved"
+        ],
+        "title": "CoverageParts",
+        "description": "Mutlak a\u011f\u0131rl\u0131\u011f\u0131n par\u00e7alar\u0131; toplamlar\u0131 1. ``coverage`` = instruments + fund_level."
+      },
       "DocumentOut": {
         "properties": {
           "id": {
@@ -1265,6 +1294,9 @@
             "type": "number",
             "title": "Coverage"
           },
+          "coverage_parts": {
+            "$ref": "#/components/schemas/CoverageParts"
+          },
           "max_date_gap_days": {
             "anyOf": [
               {
@@ -1348,6 +1380,7 @@
           "inputs",
           "total",
           "coverage",
+          "coverage_parts",
           "max_date_gap_days",
           "exposures",
           "unresolved",
@@ -1467,15 +1500,26 @@
           "change": {
             "type": "number",
             "title": "Change"
+          },
+          "cash_direct": {
+            "type": "number",
+            "title": "Cash Direct"
+          },
+          "cash_lookthrough": {
+            "type": "number",
+            "title": "Cash Lookthrough"
           }
         },
         "type": "object",
         "required": [
           "direct",
           "lookthrough",
-          "change"
+          "change",
+          "cash_direct",
+          "cash_lookthrough"
         ],
-        "title": "HhiOut"
+        "title": "HhiOut",
+        "description": "Nakit hari\u00e7 enstr\u00fcmanlar \u00fczerinden HHI; nakdin pay\u0131 ayr\u0131ca (#61)."
       },
       "Holding": {
         "properties": {

@@ -108,6 +108,6 @@ def test_combined_graph_opens_gal_and_has_expected_size(combined_graph) -> None:
 
 def test_combined_graph_shared_leaves_have_two_predecessors(combined_graph) -> None:
     expected_shared = COMBINED_DATA["expected"]["leaves_reached_by_both_paths"]
-    assert expected_shared == ["CASH:TRY", "NAME:TERS REPO"]
+    assert expected_shared == ["CASH:TRY", "REPO:TERS REPO"]
     for leaf in expected_shared:
         assert set(combined_graph.predecessors(leaf)) == {GTM_ROOT, GAL_ROOT}

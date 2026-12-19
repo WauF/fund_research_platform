@@ -9,7 +9,7 @@ from datetime import date
 import networkx as nx
 
 from exposure.cycles import find_cycles
-from exposure.graph import ReviewRow
+from exposure.graph import FUND_LEVEL, UNEXPLAINED, ReviewRow
 
 PathContribution = tuple[list[str], float]
 CYCLIC_PATH_FLOOR = 1e-12
@@ -25,7 +25,8 @@ class LookThroughResult:
     contributions: dict[str, list[PathContribution]]
     unresolved: dict[str, float]
     cut_off: dict[str, float]
-    coverage: float
+    coverage: float  # bilinen pay: enstrümanlar + fon düzeyi kalemler (coverage_parts)
+    coverage_parts: dict[str, float]  # instruments/fund_level/unexplained/unresolved; toplam 1
     report_dates: dict[str, str | None]
     reference_date: str | None
     max_date_gap_days: int | None
@@ -58,6 +59,29 @@ def _report_dates(
         return dates, reference_date, None
     max_gap = max((abs((value - reference).days) for value in parsed), default=0)
     return dates, reference_date, max_gap
+
+
+def _coverage_parts(
+    graph: nx.DiGraph, exposures: dict[str, float], gross_total: float
+) -> dict[str, float]:
+    """Mutlak ağırlığı dört parçaya böl (#61); açıklanmayan fark kapsanmış sayılmaz.
+
+    - instruments: raporların tablolarındaki enstrümanlar (nakit dahil);
+    - fund_level: özetteki fon düzeyi kalemler (alacak, borç, diğer varlıklar);
+    - unexplained: tablonun FPD'yi açıklamadığı fark;
+    - unresolved: raporu olmayan ya da eşik altında kesilen alt fonlar.
+    """
+    parts = dict.fromkeys(("instruments", FUND_LEVEL, UNEXPLAINED, "unresolved"), 0.0)
+    if not gross_total:
+        return parts
+    for leaf, weight in exposures.items():
+        if leaf.startswith("UNRESOLVED:"):
+            part = "unresolved"
+        else:
+            residual = graph.nodes[leaf].get("residual")
+            part = residual if residual in (FUND_LEVEL, UNEXPLAINED) else "instruments"
+        parts[part] += abs(weight) / gross_total
+    return parts
 
 
 def look_through(
@@ -134,10 +158,8 @@ def look_through(
     }
     total = sum(ordered_exposures.values())
     gross_total = sum(abs(weight) for weight in ordered_exposures.values())
-    unavailable_total = sum(abs(weight) for weight in unresolved.values()) + sum(
-        abs(weight) for weight in cut_off.values()
-    )
-    coverage = 1.0 - unavailable_total / gross_total if gross_total else 0.0
+    coverage_parts = _coverage_parts(graph, ordered_exposures, gross_total)
+    coverage = coverage_parts["instruments"] + coverage_parts["fund_level"]
     warnings = [
         warning
         for key in ("weight_basis_warning", "review_warning")
@@ -150,6 +172,7 @@ def look_through(
         unresolved=dict(sorted(unresolved.items())),
         cut_off=dict(sorted(cut_off.items())),
         coverage=coverage,
+        coverage_parts=coverage_parts,
         report_dates=report_dates,
         reference_date=reference_date,
         max_date_gap_days=max_date_gap_days,
