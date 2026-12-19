@@ -31,6 +31,11 @@ class OCRMismatch(Exception):
     """The stored OCR text belongs to another version of the PDF."""
 
 
+def is_ocr(text_source: str | None) -> bool:
+    """Was a run's text read by OCR? text_source is 'pdfplumber' or 'ocr: <engine>'."""
+    return (text_source or "").startswith("ocr")
+
+
 def ocr_path(pdf: Path) -> Path:
     return pdf.parent / "ocr" / f"{pdf.stem}.json"
 

@@ -7,7 +7,7 @@ PDF text -> extraction (rule-based baseline or LLM) -> validation (FPD) -> total
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Sequence, Set
 from dataclasses import replace
 from uuid import uuid4
 
@@ -21,6 +21,7 @@ from extraction.baseline import (
     to_total_basis,
 )
 from extraction.llm import LLMExtraction, validate_extraction
+from extraction.ocr import is_ocr
 from extraction.validation import (
     Issue,
     ValidationResult,
@@ -48,6 +49,7 @@ def ingest_baseline(
     pages: Sequence[str],
     meta: ReportMeta | None = None,
     known_isins: set[str] | None = None,
+    known_funds: Set[str] | None = None,
     text_source: str | None = None,
     extra_issues: Sequence[Issue] = (),
 ) -> ExtractionRun:
@@ -63,7 +65,14 @@ def ingest_baseline(
     if not result.holdings:
         # Saved, it would look like a finished extraction: an empty one can even pass the checks.
         raise UnsupportedTemplate("no rows found in the portfolio table")
-    check = validate_report(result.holdings, result.summary, pages, known_isins)
+    check = validate_report(
+        result.holdings,
+        result.summary,
+        pages,
+        known_isins,
+        known_funds=known_funds,
+        ocr=is_ocr(text_source),
+    )
     # A printed total weight beyond 100% can't be stored: the computed one is, and a person looks.
     printed = result.printed_total_weights
     impossible = {row_no: w for row_no, w in printed.items() if w is not None and abs(w) > 1}
@@ -117,6 +126,7 @@ def ingest_llm(
     extraction: LLMExtraction,
     pages: Sequence[str],
     known_isins: set[str] | None = None,
+    known_funds: Set[str] | None = None,
     text_source: str | None = None,
     extra_issues: Sequence[Issue] = (),
 ) -> ExtractionRun:
@@ -127,7 +137,9 @@ def ingest_llm(
     extraction is still saved, as needs_review. Rows whose basis the report does not state
     (unknown) cannot be converted; the run then gets an issue, so it never reaches look-through.
     """
-    check = validate_extraction(extraction, list(pages), known_isins)
+    check = validate_extraction(
+        extraction, list(pages), known_isins, known_funds=known_funds, ocr=is_ocr(text_source)
+    )
     holdings = weights_to_total(check.holdings, check.summary)
     late = [*extra_issues, *_final_issues(holdings, check)]
     holdings, summary = mark_flagged(holdings, check.summary, late)

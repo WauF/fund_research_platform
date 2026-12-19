@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import itertools
 import re
+from collections.abc import Sequence
 
 _SHAPE = re.compile(r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
 # Characters OCR commonly confuses
@@ -53,6 +54,46 @@ def join_parts(*parts: str) -> str | None:
     """Join an ISIN split over lines; return it only if the result is valid."""
     s = normalize("".join(parts))
     return s if is_valid(s) else None
+
+
+# Countries whose securities the reports hold. Without them any two words could meet: HALKBANK and
+# 2026 pass the check digit. The same goes for words that start like a country (DENIZBANK, 109), so
+# a first half needs a digit or the W padding of fund ISINs, or it is a Turkish share (TRENETG).
+_COUNTRY = "(?:TR|US|IE|LU|DE|GB|FR|NL|CH|JE|GG|CA|JP|KY|BM|XS|IT|ES|SE|DK|FI|NO|AT|BE|AU|HK|KR)"
+_HEAD = re.compile(rf"^(?=.*(?:\d|WW)){_COUNTRY}[A-Z0-9]{{7,9}}$|^TR[AE][A-Z]{{4}}\d?$")
+_TAIL = re.compile(r"^[A-Z0-9]{0,2}[0-9]$|^\d{4,5}$")
+_PRINTED = re.compile(rf"^{_COUNTRY}[A-Z0-9]{{9}}[0-9]$")
+
+
+def find_in_lines(lines: Sequence[str]) -> set[str]:
+    """Every valid ISIN printed on a row's lines, also one split over two of them.
+
+    The second half is not always next to the first: PBI prints 'AK3 - AK PORTFÖY TL AK TRMAK3WWWW
+    24.224,00 ...' and 'W3' at the end of a later line. The two halves must be on different lines,
+    give 12 characters and pass the check digit.
+    """
+    words = _words(lines)
+    found = {w for line in words for w in line if is_valid(w)}
+    if found:
+        return found  # a whole ISIN is printed: its neighbours are not halves of another
+    for i, line in enumerate(words):
+        for head in filter(_HEAD.match, line):
+            for later in words[i + 1 :]:
+                found.update(
+                    head + tail
+                    for tail in filter(_TAIL.match, later)
+                    if len(head) + len(tail) == 12 and is_valid(head + tail)
+                )
+    return found
+
+
+def broken_in_lines(lines: Sequence[str]) -> set[str]:
+    """Printed words that look like an ISIN but fail the check digit: a misprint or OCR error."""
+    return {w for line in _words(lines) for w in line if _PRINTED.match(w) and not is_valid(w)}
+
+
+def _words(lines: Sequence[str]) -> list[list[str]]:
+    return [[w.strip("()*,;:").upper() for w in line.split()] for line in lines]
 
 
 def ocr_candidates(isin: str, max_swaps: int = 2) -> list[str]:

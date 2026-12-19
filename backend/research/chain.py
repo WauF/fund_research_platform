@@ -431,7 +431,11 @@ def _extract(
                 return None, Outcome.FAILED, reason
         pages, text_source = document_text(pdf)
 
-    save = dict(document_id=document.id, text_source=text_source)
+    try:
+        known_funds = ctx.kap.known_codes()
+    except KapError:  # without the list this one check is skipped, the extraction isn't
+        known_funds = None
+    save = dict(document_id=document.id, text_source=text_source, known_funds=known_funds)
     try:
         # Checked on its own: most headers print the code, few print dates (detect_meta needs both).
         title = title_fund_code(pages)

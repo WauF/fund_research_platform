@@ -48,7 +48,10 @@ Y.Fonu Türk
 {BGP_LINE}
 ÜÇÜNCÜ PARA PORTFÖY
 TRYAKPO00625
+GRUP TOPLAMI 40.073.740,62 100,00 78,88 69,55
+Futures
 {FUTURE_LINE}
+Döviz
 {USD_LINE}
 """
 PAGE_2 = """IV-FON TOPLAM DEĞERİ TABLOSU
@@ -159,14 +162,16 @@ def test_foreign_etf_without_code_is_a_leaf():
     rows[2] = rows[2].model_copy(
         update={"asset_type": AssetType.ETF, "isin": "US77926X3200", "held_fund_code": None}
     )
-    assert validate_report(rows, good_summary(), PAGES).ok
+    page = PAGE_1.replace("TRYAKPO00625", "US77926X3200")
+    assert validate_report(rows, good_summary(), [page, PAGE_2]).ok
 
 
 def test_ocr_isin_resolved_against_known():
     rows = good_rows()
     rows[2] = rows[2].model_copy(update={"isin": "TRYNRPOO0789"})
     known = {"TRYAKPO00625", "TRENETG00027", "TRYNRPO00789"}
-    result = validate_report(rows, good_summary(), PAGES, known_isins=known)
+    pages = [PAGE_1.replace("TRYAKPO00625", "TRYNRPOO0789"), PAGE_2]  # what the OCR read
+    result = validate_report(rows, good_summary(), pages, known_isins=known)
     assert codes(result) == ["isin_unknown"]
     assert "TRYNRPO00789" in result.issues[0].message
 
@@ -210,7 +215,9 @@ def test_derivative_notional_not_in_value_sum():
 def test_zero_weight_currency_row_not_in_value_sum():
     # IDY: 'USD USD FED USD 319.515,13 ... 15.633.971,17 0,00 0,00 2,89' is counted under cash
     # equivalents, not the portfolio value.
-    rows = good_rows() + [row(4, "USD", AssetType.CASH, "15633971.17", "0", USD_LINE)]
+    rows = good_rows() + [
+        row(4, "USD", AssetType.CASH, "15633971.17", "0", USD_LINE, currency="USD")
+    ]
     assert validate_report(rows, good_summary(), PAGES).ok
 
 

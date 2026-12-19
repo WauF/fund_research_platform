@@ -38,6 +38,7 @@ from extraction.llm import (
     validate_extraction,
 )
 from extraction.llm_client import RecordedClient, request_hashes
+from extraction.ocr import is_ocr
 from extraction.pdf_text import document_text
 from extraction.validation import ValidationResult
 from schemas.holding import ReportKind
@@ -119,7 +120,9 @@ def replay(recording: dict) -> tuple[LLMExtraction, ValidationResult]:
     )
     pages = recording["pages"]
     extraction = extract_with_llm(pages, meta, RecordedClient(recording))
-    return extraction, validate_extraction(extraction, pages)
+    return extraction, validate_extraction(
+        extraction, pages, ocr=is_ocr(recording.get("text_source"))
+    )
 
 
 def record(fund_code: str, reply_path: Path, model: str, note: str) -> Path:

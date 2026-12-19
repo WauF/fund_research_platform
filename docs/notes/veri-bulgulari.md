@@ -306,3 +306,17 @@ taranmış) açıkça "desteklenmiyor" olarak reddediliyor. LLM çıkarımı bu 
     işaretliyor. PDF başlıkta hafta yazmadığı için hatayı PDF'ten görmek mümkün değildi.
 25. **KAP fon kimlikleri büyük ya da küçük harfli olabilir (16.12).** Yalnız küçük harf kabul eden bir desen
     36 fonumuzdan 13'ünü kaçırıyordu. FGS ise listede hiç yok (borsa kodu GMSTR ile de).
+26. **İnceleme kararları da veridir (16.12).** IRF'nin %99'u 18 inceleme kararına dayanıyor ve bunlar
+    yalnızca bir dizüstündeki Postgres'teydi. `scripts/export_reviews.py` onları
+    `data/review_decisions.json`'a yazar (#79); anahtar PDF sha256 + model + prompt sürümü + satır
+    numarası. Temiz yüklemede kapsama kararsız %72,5, 16 kararla %96,7. Etiketlenmemiş held-out
+    raporların 2 kararı dosyaya girmez; etiketler gelince komut yeniden çalıştırılır.
+27. **Sayısı doğru, kendisi yanlış satır (16.12, #55).** ISIN, tür ve para birimi PDF ile
+    karşılaştırılmıyordu: IRB'de bir ISIN'i Apple'ınkiyle değiştirmek işaretlenmiyordu. SUA ve USY'de
+    gerçekten olmuştu: GMSTR'yi "HİSSE SENETLERİ" altında basıyorlar, iki kayıtta da `equity` idi ve
+    FGS hiç açılmıyordu. Artık her satır kendi basılı satırlarına bağlanıyor (`extraction/identity.py`:
+    alıntısından bir sonraki satıra kadar). Sayfaya bakmak yetmez: ISIN'i yer değiştirmiş iki satırın
+    ikisi de aynı sayfadadır. Tür, bölüm başlığıyla karşılaştırılır. 38 raporun 2.539 satırında yanlış
+    alarm yok; aynı kontrol PBI'de baseline'ın 7 fonun ISIN'ini kaçırdığını buldu (ilk yarısı satırın
+    ortasında basılı), düzeltildi. **Sınır:** OCR bölüm başlıklarını kaybediyor (NJR altı başlıktan
+    yalnız birini koruyor), orada tür kontrolü yapılmaz.

@@ -206,6 +206,16 @@ def test_a_fund_newer_than_the_cached_list(tmp_path: Path, days_old, lists_fetch
     assert sum("YatirimFonlari" in url for _, url in web.calls) == lists_fetched
 
 
+def test_known_codes_come_from_a_fresh_list(tmp_path: Path) -> None:
+    fetched = datetime.now(UTC) - timedelta(days=3)
+    record = {"fetched_at": fetched.isoformat(), "funds": {"AAA": "0" * 32}}
+    (tmp_path / "fund_directory.json").write_text(json.dumps(record), encoding="utf-8")
+    web = FakeWeb(IRF)
+    client = web.client(tmp_path)
+    assert {"IRF", "FGS"} <= client.known_codes() and "AAA" not in client.known_codes()
+    assert sum("YatirimFonlari" in url for _, url in web.calls) == 1
+
+
 def test_unknown_fund() -> None:
     with pytest.raises(KapError, match="no fund with the code ZZZ"):
         FakeWeb(IRF).client().reports("ZZZ")

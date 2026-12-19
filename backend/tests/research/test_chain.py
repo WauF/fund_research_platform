@@ -51,6 +51,7 @@ class FakeKap:
         self.asked: list[int] = []  # whose attachments were listed
         self.errors: dict[str, KapError] = {}
         self.requests = 0
+        self.codes: frozenset[str] | None = None  # None: the list can't be read
 
     def add(self, code, body: bytes, period=SEPTEMBER, revision=Revision.ORIGINAL) -> int:
         index = 100 + len(self.files)
@@ -59,6 +60,11 @@ class FakeKap:
         self.listing.setdefault(code, []).append(report)
         self.files[index] = body
         return index
+
+    def known_codes(self) -> frozenset[str]:
+        if self.codes is None:
+            raise KapError("no fund list")
+        return self.codes
 
     def reports(self, code: str) -> list[KapReport]:
         self.requests += 1
@@ -134,6 +140,14 @@ def test_from_a_fund_code_to_a_look_through_graph(session, store, kap) -> None:
     assert source.period_end == date(2026, 10, 2) and source.revision is Revision.ORIGINAL
     run = session.scalars(select(ExtractionRun)).first()
     assert run.text_source == "pdfplumber"
+
+
+def test_a_held_code_kap_does_not_know_sends_the_report_to_review(session, store, kap) -> None:
+    kap.codes = frozenset({"IRF"})  # none of IRF's sub-funds
+    research_fund(session, store, kap, "IRF")
+    run = session.scalars(select(ExtractionRun)).first()
+    assert {i["code"] for i in run.issues} == {"fund_code_unknown"}
+    assert len(run.issues) == 20  # every sub-fund of IRF
 
 
 def test_running_again_adds_nothing(session, store, kap) -> None:

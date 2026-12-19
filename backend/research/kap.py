@@ -237,6 +237,15 @@ class KapClient:
             self._directory = self._cached_directory() or self._fetch_directory()
         return self._directory
 
+    def known_codes(self) -> frozenset[str]:
+        """Every fund code KAP knows, with the few its list misses.
+
+        From a list at most a day old: a fund that is newer than the list would look invented.
+        """
+        if self.directory() and self._stale:
+            self._directory = self._fetch_directory()
+        return frozenset(self.directory()) | frozenset(EXTRA_FUND_IDS)
+
     def _fund_id(self, fund_code: str) -> str | None:
         """From the list; a miss in a list older than a day is looked up in a fresh one, once."""
         fund_id = self.directory().get(fund_code)
