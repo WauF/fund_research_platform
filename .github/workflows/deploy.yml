@@ -47,6 +47,11 @@ jobs:
     name: deploy ${{ inputs.version }} (${{ inputs.instance }})
     runs-on: ${{ inputs.instance == 'team-laptop' && fromJSON('["self-hosted", "fund-test"]') || 'ubuntu-latest' }}
     timeout-minutes: 30
+    # An explicit bash runs steps with -eo pipefail; the default is bash -e, so a failing loader
+    # or smoke test piped into tee still passed (#99).
+    defaults:
+      run:
+        shell: bash
     env:
       VERSION: ${{ inputs.version }}
       APP_VERSION: ${{ inputs.version }}
@@ -123,7 +128,9 @@ jobs:
           db=$($COMPOSE exec -T postgres sh -c \
             'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "select version_num from alembic_version"')
           target=$(docker run --rm "$IMAGES/api:$VERSION" alembic heads | awk '{print $1}')
-          if docker run --rm "$IMAGES/api:$VERSION" alembic history | grep -Eq "(^| )$db( |,|$)"; then
+          # Read first, then grep: with pipefail, grep -q stopping early could fail the pipe.
+          history=$(docker run --rm "$IMAGES/api:$VERSION" alembic history)
+          if grep -Eq "(^| )$db( |,|$)" <<< "$history"; then
             echo "Running $running, database at $db: $VERSION knows it (head $target)."
           else
             echo "::warning::Database at $db, unknown to $VERSION: downgrading to $target with $running."
@@ -150,7 +157,8 @@ jobs:
           export POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=15432 S3_ENDPOINT_URL=http://127.0.0.1:18333
           uv sync --locked
           uv run python -m scripts.ingest_corpus | tee "$RUNNER_TEMP/ingest.txt"
-          if uv run python -m scripts.ingest_corpus --help | grep -q -- --llm; then
+          usage=$(uv run python -m scripts.ingest_corpus --help)
+          if grep -q -- --llm <<< "$usage"; then
             uv run python -m scripts.ingest_corpus --llm | tee -a "$RUNNER_TEMP/ingest.txt"
           fi
 
