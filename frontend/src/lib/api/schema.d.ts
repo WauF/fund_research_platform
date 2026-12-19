@@ -219,6 +219,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/funds/{fund_code}/periods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Fund Periods
+         * @description Fonun exposure'da kök olarak açılabilecek dönemleri, yeniden eskiye.
+         *
+         *     Her dönem için exposure'un kullanacağı rapor (inceleme sonrası ok, KAP'ta yerine yenisi
+         *     yayımlanmamış). Liste boşsa fonun açılabilir raporu yoktur; exposure 404 döner.
+         */
+        get: operations["get_fund_periods_funds__fund_code__periods_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -382,6 +405,8 @@ export interface components {
         };
         /** ExposureParams */
         ExposureParams: {
+            /** As Of */
+            as_of: string | null;
             /** Cutoff */
             cutoff: number;
             /** Top K Paths */
@@ -439,6 +464,28 @@ export interface components {
             score: number;
             /** Shared */
             shared: components["schemas"]["SharedPosition"][];
+        };
+        /**
+         * FundPeriod
+         * @description Bir dönem için exposure'un kullanacağı rapor.
+         */
+        FundPeriod: {
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /** Document Id */
+            document_id: number;
+            /** Extraction Run Id */
+            extraction_run_id: string;
+        };
+        /** FundPeriods */
+        FundPeriods: {
+            /** Fund Code */
+            fund_code: string;
+            /** Periods */
+            periods: components["schemas"]["FundPeriod"][];
         };
         /** GraphEdge */
         GraphEdge: {
@@ -1193,6 +1240,8 @@ export interface operations {
                 cutoff?: number;
                 top_k_paths?: number;
                 compare_with?: string | null;
+                /** @description Kökün dönem sonu bu tarihe en yakın raporu kullanılır (karar 0004); verilmezse en yeni rapor. compare_with fonu da aynı tarihle açılır. */
+                as_of?: string | null;
             };
             header?: never;
             path: {
@@ -1217,6 +1266,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_fund_periods_funds__fund_code__periods_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fund_code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FundPeriods"];
+                };
             };
             /** @description Validation Error */
             422: {

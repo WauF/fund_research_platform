@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
@@ -21,6 +22,7 @@ from exposure.service import (
     build_fund_graph,
     fund_has_reports,
     instrument_weights,
+    report_periods,
 )
 from schemas.holding import AssetType, WeightBasis
 from storage.db import get_session
@@ -30,6 +32,7 @@ SessionDep = Annotated[Session, Depends(get_session)]
 
 
 class ExposureParams(BaseModel):
+    as_of: date | None
     cutoff: float
     top_k_paths: int
     compare_with: str | None
@@ -118,6 +121,19 @@ class FundOverlapOut(BaseModel):
     fund_code: str
     score: float
     shared: list[SharedPosition]
+
+
+class FundPeriod(BaseModel):
+    """Bir dönem için exposure'un kullanacağı rapor."""
+
+    period_end: date
+    document_id: int
+    extraction_run_id: str
+
+
+class FundPeriods(BaseModel):
+    fund_code: str
+    periods: list[FundPeriod]
 
 
 class ExposureResponse(BaseModel):
@@ -283,10 +299,19 @@ def get_fund_exposure(
     cutoff: Annotated[float, Query(ge=0, le=1)] = 0.0005,
     top_k_paths: Annotated[int, Query(ge=1, le=20)] = 5,
     compare_with: Annotated[str | None, Query(pattern=r"^[A-Z0-9]{2,6}$")] = None,
+    as_of: Annotated[
+        date | None,
+        Query(
+            description=(
+                "Kökün dönem sonu bu tarihe en yakın raporu kullanılır (karar 0004); "
+                "verilmezse en yeni rapor. compare_with fonu da aynı tarihle açılır."
+            )
+        ),
+    ] = None,
 ) -> ExposureResponse:
     """Doğrulanmış run'lardan look-through, matris kontrolü, HHI ve isteğe bağlı overlap üret."""
     try:
-        inputs = build_fund_graph(session, fund_code)
+        inputs = build_fund_graph(session, fund_code, as_of)
     except ExposureNotFoundError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
 
@@ -294,9 +319,11 @@ def get_fund_exposure(
     compare_warning = None
     if compare_with:
         try:
-            compare_inputs = build_fund_graph(session, compare_with)
-        except ExposureNotFoundError:
-            if fund_has_reports(session, compare_with):
+            compare_inputs = build_fund_graph(session, compare_with, as_of)
+        except ExposureNotFoundError as exc:
+            if as_of is not None and fund_has_reports(session, compare_with):
+                compare_warning = f"{exc} Overlap hesaplanamadı."
+            elif fund_has_reports(session, compare_with):
                 compare_warning = (
                     f"{compare_with} için inceleme sonrası başarılı rapor yok; "
                     "overlap hesaplanamadı."
@@ -326,7 +353,9 @@ def get_fund_exposure(
         reference_date=result.reference_date,
         weight_basis=WeightBasis(result.weight_basis) if result.weight_basis else None,
         status="ready" if ready else "not_ready",
-        params=ExposureParams(cutoff=cutoff, top_k_paths=top_k_paths, compare_with=compare_with),
+        params=ExposureParams(
+            as_of=as_of, cutoff=cutoff, top_k_paths=top_k_paths, compare_with=compare_with
+        ),
         inputs=_inputs(inputs, fund_code),
         total=result.total,
         coverage=result.coverage,
@@ -344,4 +373,27 @@ def get_fund_exposure(
         overlap=_overlap(inputs, exact, compare_inputs, compare_with)
         if compare_inputs and compare_with
         else None,
+    )
+
+
+@router.get("/{fund_code}/periods", response_model=FundPeriods)
+def get_fund_periods(
+    fund_code: Annotated[str, Path(pattern=r"^[A-Z0-9]{2,6}$")],
+    session: SessionDep,
+) -> FundPeriods:
+    """Fonun exposure'da kök olarak açılabilecek dönemleri, yeniden eskiye.
+
+    Her dönem için exposure'un kullanacağı rapor (inceleme sonrası ok, KAP'ta yerine yenisi
+    yayımlanmamış). Liste boşsa fonun açılabilir raporu yoktur; exposure 404 döner.
+    """
+    return FundPeriods(
+        fund_code=fund_code,
+        periods=[
+            FundPeriod(
+                period_end=report.period_end,
+                document_id=report.document_id,
+                extraction_run_id=str(report.run_id),
+            )
+            for report in report_periods(session, fund_code)
+        ],
     )

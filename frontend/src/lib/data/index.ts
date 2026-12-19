@@ -11,7 +11,9 @@ import {
   type CorrectionInput,
   type DocumentOut,
   type DocumentPage,
+  type ExposureOptions,
   type ExposureResponse,
+  type FundPeriods,
   type Holding,
   type HoldingsOut,
   type HoldingsQuery,
@@ -22,7 +24,7 @@ import {
   type UploadResult,
 } from "./types";
 
-export { ConfigError, FEATURES, type Feature } from "./config";
+export { ConfigError, FEATURES, isIsoDate, type Feature } from "./config";
 export * from "./types";
 
 /** The functions that both implementations give with the same types (REQ-08). */
@@ -35,6 +37,7 @@ type Implementation = Pick<
   | "getHoldings"
   | "listCorrections"
   | "getExposure"
+  | "getFundPeriods"
 >;
 
 async function source(feature: Feature): Promise<Implementation> {
@@ -143,7 +146,17 @@ export async function saveCorrection(
 
 export async function getExposure(
   fundCode: string,
-  options: { includeGraph: boolean; compareWith?: string } = { includeGraph: false },
+  options: ExposureOptions = { includeGraph: false },
 ): Promise<Result<ExposureResponse>> {
   return (await source("exposure")).getExposure(fundCode, options);
+}
+
+/** The periods the exposure screen can open a fund on, newest first (#92). */
+export async function getFundPeriods(fundCode: string): Promise<Result<FundPeriods>> {
+  return (await source("exposure")).getFundPeriods(fundCode);
+}
+
+/** DEFAULT_AS_OF, or null: the exposure screen then opens on the newest report. */
+export async function defaultAsOf(): Promise<string | null> {
+  return (await getConfig()).defaultAsOf;
 }

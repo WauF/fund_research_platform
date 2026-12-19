@@ -20,7 +20,9 @@ import {
   type CorrectionInput,
   type DocumentOut,
   type DocumentPage,
+  type ExposureOptions,
   type ExposureResponse,
+  type FundPeriods,
   type HoldingsOut,
   type HoldingsQuery,
   type PdfFile,
@@ -210,11 +212,19 @@ function add(documentId: number, runId: string, decision: Omit<Correction, "id" 
   return correction;
 }
 
-export async function getExposure(
-  fundCode: string,
-  options: { includeGraph: boolean; compareWith?: string },
-): Promise<Result<ExposureResponse>> {
+export async function getExposure(fundCode: string, options: ExposureOptions): Promise<Result<ExposureResponse>> {
   const exposure = exposures[fundCode];
   if (!exposure) return notFound(`no exposure for fund ${fundCode}`);
-  return ok(options.includeGraph ? exposure : { ...exposure, graph: null });
+  // The mock has one period per fund, so as_of always lands on it.
+  const params = { ...exposure.params, as_of: options.asOf ?? null };
+  return ok({ ...exposure, params, graph: options.includeGraph ? exposure.graph : null });
+}
+
+export async function getFundPeriods(fundCode: string): Promise<Result<FundPeriods>> {
+  const root = exposures[fundCode]?.inputs.find((input) => input.fund_code === fundCode);
+  const periods =
+    root?.period_end && root.document_id !== null && root.extraction_run_id
+      ? [{ period_end: root.period_end, document_id: root.document_id, extraction_run_id: root.extraction_run_id }]
+      : [];
+  return ok({ fund_code: fundCode, periods });
 }

@@ -3,12 +3,14 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { ExposureExplorer } from "@/components/exposure/ExposureExplorer";
+import { PeriodSelect } from "@/components/exposure/PeriodSelect";
 import { DataError, Notice } from "@/components/Notice";
 import { PercentBar } from "@/components/PercentBar";
 import { StatusBadge } from "@/components/StatusBadge";
-import { getExposure, type ExposureAnalytics, type FundOverlap } from "@/lib/data";
+import { defaultAsOf, getExposure, getFundPeriods, isIsoDate, type ExposureAnalytics, type FundOverlap } from "@/lib/data";
 import { formatDate, formatPercent, formatWeight, formatWeightPrecise, parseFundCodeInput } from "@/lib/format";
 import { UNRESOLVED_REASON_LABELS, WEIGHT_BASIS_LABELS } from "@/lib/labels";
+import { firstParam, LATEST_AS_OF, query } from "@/lib/url";
 
 type Props = PageProps<"/funds/[code]">;
 
@@ -26,15 +28,24 @@ const countFormat = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 1 })
 
 async function FundExposure({ params, searchParams }: Props) {
   const code = decodeURIComponent((await params).code).trim().toUpperCase();
-  const rawCompare = (await searchParams).compare;
-  const compareText = (Array.isArray(rawCompare) ? rawCompare[0] : rawCompare)?.trim() ?? "";
+  const search = await searchParams;
+  const compareText = firstParam(search.compare)?.trim() ?? "";
   const parsedCompare = compareText ? parseFundCodeInput(compareText) : null;
   const compareWith = parsedCompare?.ok ? parsedCompare.value : undefined;
-  let result = await getExposure(code, { includeGraph: true, compareWith });
+  // The date in the URL wins; "latest" or no DEFAULT_AS_OF opens the newest report (#92).
+  const rawAsOf = firstParam(search.as_of)?.trim() ?? "";
+  const asOfInvalid = rawAsOf !== "" && rawAsOf !== LATEST_AS_OF && !isIsoDate(rawAsOf);
+  const asOf = rawAsOf === "" ? ((await defaultAsOf()) ?? undefined) : isIsoDate(rawAsOf) ? rawAsOf : undefined;
+  const [first, periods] = await Promise.all([
+    getExposure(code, { includeGraph: true, compareWith, asOf }),
+    getFundPeriods(code),
+  ]);
+  let result = first;
+  const periodEnds = periods.ok ? periods.data.periods.map((period) => period.period_end) : [];
   // A compare fund without exposure data must not hide the root fund: load it without overlap.
   let compareMissing = false;
   if (!result.ok && result.reason === "not_found" && compareWith) {
-    const withoutCompare = await getExposure(code, { includeGraph: true });
+    const withoutCompare = await getExposure(code, { includeGraph: true, asOf });
     if (withoutCompare.ok) {
       result = withoutCompare;
       compareMissing = true;
@@ -52,7 +63,14 @@ async function FundExposure({ params, searchParams }: Props) {
     return (
       <div className="space-y-4">
         {back}
-        {result.reason === "not_found" ? (
+        {result.reason === "not_found" && asOf && periodEnds.length > 0 ? (
+          <>
+            <Notice tone="warning" title={`${formatDate(asOf)} için maruziyet yok`}>
+              {result.message}
+            </Notice>
+            <PeriodSelect code={code} periods={periodEnds} selected={asOf} compare={compareText} />
+          </>
+        ) : result.reason === "not_found" ? (
           <Notice tone="warning" title="Bu fon için maruziyet verisi yok">
             Fon kodu: <span className="font-mono font-semibold">{code}</span>
           </Notice>
@@ -77,31 +95,41 @@ async function FundExposure({ params, searchParams }: Props) {
           </h1>
         </div>
 
-        <form method="get" className="flex flex-wrap items-center gap-2">
-          <label htmlFor="compare" className="sr-only">
-            Overlap için karşılaştırılacak fon
-          </label>
-          <input
-            id="compare"
-            name="compare"
-            defaultValue={compareText}
-            placeholder="Örn. GTM"
-            pattern="[A-Za-z0-9]{2,6}"
-            className="w-32 rounded-md border border-zinc-300 bg-white px-3 py-1.5 font-mono text-sm uppercase"
-          />
-          <button className="rounded-md bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800">
-            Overlap karşılaştır
-          </button>
-          {compareText && (
-            <Link href={`/funds/${code}`} className="px-2 py-1.5 text-sm text-zinc-600 hover:underline">
-              Temizle
-            </Link>
-          )}
-          {parsedCompare && !parsedCompare.ok && (
-            <span className="basis-full text-right text-xs text-red-700">{parsedCompare.error}</span>
-          )}
-        </form>
+        <div className="flex flex-wrap items-center gap-3">
+          <PeriodSelect code={code} periods={periodEnds} selected={asOf ?? null} compare={compareText} />
+          <form method="get" className="flex flex-wrap items-center gap-2">
+            {rawAsOf && <input type="hidden" name="as_of" value={rawAsOf} />}
+            <label htmlFor="compare" className="sr-only">
+              Overlap için karşılaştırılacak fon
+            </label>
+            <input
+              id="compare"
+              name="compare"
+              defaultValue={compareText}
+              placeholder="Örn. GTM"
+              pattern="[A-Za-z0-9]{2,6}"
+              className="w-32 rounded-md border border-zinc-300 bg-white px-3 py-1.5 font-mono text-sm uppercase"
+            />
+            <button className="rounded-md bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800">
+              Overlap karşılaştır
+            </button>
+            {compareText && (
+              <Link href={`/funds/${code}${query({ as_of: rawAsOf })}`} className="px-2 py-1.5 text-sm text-zinc-600 hover:underline">
+                Temizle
+              </Link>
+            )}
+            {parsedCompare && !parsedCompare.ok && (
+              <span className="basis-full text-right text-xs text-red-700">{parsedCompare.error}</span>
+            )}
+          </form>
+        </div>
       </div>
+
+      {asOfInvalid && (
+        <Notice tone="warning" title="Geçersiz tarih">
+          <span className="font-mono">as_of={rawAsOf}</span> YYYY-AA-GG biçiminde değil; en yeni rapor gösteriliyor.
+        </Notice>
+      )}
 
       {compareMissing && compareWith && (
         <Notice tone="warning" title={`${compareWith} için maruziyet verisi yok`}>
@@ -113,6 +141,9 @@ async function FundExposure({ params, searchParams }: Props) {
         <div>
           <p className="text-xs text-zinc-500">Referans tarihi</p>
           <p className="font-medium">{formatDate(exposure.reference_date)}</p>
+          {asOf && asOf !== exposure.reference_date && (
+            <p className="text-xs text-zinc-500">istenen tarih: {formatDate(asOf)}</p>
+          )}
         </div>
         <div>
           <p className="text-xs text-zinc-500">Ağırlık tabanı</p>

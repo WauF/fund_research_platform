@@ -103,6 +103,7 @@ okunur; tarayıcı backend'i hiç çağırmaz. Aynı build her değerle çalış
 | `MOCK_FEATURES` | virgülle ayrılmış özellik listesi | boş | Yalnızca `DATA_SOURCE=api` iken kullanılır. |
 | `API_URL` | URL | `http://localhost:8000` | Backend adresi. |
 | `MOCK_PDF_DIR` | klasör | `../data/raw` | Mock `pdf` özelliği için KAP PDF'lerinin klasörü (`<klasör>/<KOD>/<dosya adı>`). |
+| `DEFAULT_AS_OF` | `YYYY-AA-GG` | boş | Maruziyet ekranı URL'de `as_of` yoksa kök fonun bu tarihe en yakın raporunu açar (#92). Boşsa en yeni rapor. Kökteki `.env.example` demo için `2026-09-30` verir. |
 
 Mock veriler `frontend/src/lib/mock/data/` altındadır. Bilinmeyen bir değer sayfada değişkeni ve
 değeri adıyla gösteren bir hata verir. Mock kullanan özellikler başlıkta `MOCK: ...` rozetiyle görünür.
@@ -154,7 +155,9 @@ Taranmış raporlar için `tesseract` (Türkçe) kurulu olmalı. KAP'ın kullan�
 
 Exposure API: `GET /funds/{kod}/exposure?include_graph=true`. Recursive sonuç bağımsız matris
 çözümüyle doğrulanır; cevap look-through öncesi/sonrası HHI'yi içerir. İkinci bir fonla ortak
-etkin maruziyeti görmek için `compare_with={kod}` ekleyin.
+etkin maruziyeti görmek için `compare_with={kod}` ekleyin. `as_of=YYYY-AA-GG` kökün dönem sonu o tarihe
+en yakın raporunu seçer (verilmezse en yeni rapor; 45 günden uzaksa 404, mevcut dönemlerle).
+`GET /funds/{kod}/periods` fonun açılabilir dönemlerini listeler.
 
 Mevcut uç noktaların TypeScript tipleri backend'in OpenAPI dokümanından üretilir
 (`frontend/src/lib/api/schema.d.ts`). Backend API'si değişince yeniden üretin:
