@@ -188,7 +188,7 @@ def upload_document(
 
     # Content-addressed key: a concurrent upload of the same file writes the same object,
     # so the object store never holds duplicates either.
-    storage_key = f"pdfs/{sha256}.pdf"
+    storage_key = documents.storage_key_for(sha256)
     store.put(storage_key, file.file, "application/pdf")
     document, created = documents.add_document(
         session,

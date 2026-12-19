@@ -15,6 +15,11 @@ def get_document(session: Session, document_id: int) -> Document | None:
     return session.get(Document, document_id)
 
 
+def storage_key_for(sha256: str) -> str:
+    """Where a PDF lives in object storage: by its content, so the same file has one key (#37)."""
+    return f"pdfs/{sha256}.pdf"
+
+
 def list_documents(session: Session, *, limit: int, offset: int = 0) -> tuple[list[Document], int]:
     """A page of documents, newest first, and the total count."""
     total = session.scalar(select(func.count()).select_from(Document)) or 0
