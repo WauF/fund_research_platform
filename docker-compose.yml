@@ -91,7 +91,8 @@ services:
       seaweedfs:
         condition: service_healthy
     ports:
-      - "127.0.0.1:8000:8000"
+      # API_PORT / WEB_PORT in .env if something else on the machine listens there (#37).
+      - "127.0.0.1:${API_PORT:-8000}:8000"
     healthcheck:
       test:
         - CMD
@@ -119,7 +120,7 @@ services:
       api:
         condition: service_healthy
     ports:
-      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
     healthcheck:
       test:
         - CMD

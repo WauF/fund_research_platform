@@ -44,7 +44,7 @@ from extraction.ocr import is_ocr
 from extraction.pdf_text import extract_pages
 from extraction.validation import validate_report
 from schemas.holding import ReportKind
-from storage.documents import add_document
+from storage.documents import add_document, storage_key_for
 from storage.extractions import list_runs
 from storage.objects import ObjectStore
 
@@ -140,7 +140,7 @@ def _register(session: Session, store: ObjectStore, pdf: Path):
     """
     body = pdf.read_bytes()
     sha256 = hashlib.sha256(body).hexdigest()
-    storage_key = f"pdfs/{sha256}.pdf"
+    storage_key = storage_key_for(sha256)
     with open(pdf, "rb") as f:
         store.put(storage_key, f, "application/pdf")
     return add_document(

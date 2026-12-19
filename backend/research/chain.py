@@ -62,7 +62,7 @@ from research.kap import (
 )
 from schemas.holding import FUND_LIKE, Holding, Status
 from storage import corrections, sources
-from storage.documents import add_document, get_by_sha256, get_document
+from storage.documents import add_document, get_by_sha256, get_document, storage_key_for
 from storage.extractions import list_runs
 from storage.models import Document, DocumentSource, ExtractionRun, Revision
 from storage.objects import MissingObject, ObjectStore
@@ -400,7 +400,7 @@ def _document(ctx: _Context, report: KapReport) -> tuple[Document, str]:
         sha256, size = hash_pdf(io.BytesIO(body), MAX_PDF_BYTES)
     except HTTPException as exc:
         raise KapError(f"{attachment.url}: {exc.detail}") from None
-    key = f"pdfs/{sha256}.pdf"
+    key = storage_key_for(sha256)
     ctx.store.put(key, io.BytesIO(body), "application/pdf")  # upload first, as POST /documents
     document, _ = add_document(
         ctx.session,

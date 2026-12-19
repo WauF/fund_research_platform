@@ -11,21 +11,29 @@ fon-içinde-fon yapılarında **look-through** ile gerçek varlık maruziyetini 
 
 ```
 backend/            Python 3.12 (uv)
-  app/              FastAPI uygulaması                    — Paket C
-  storage/          SeaweedFS (S3) + DB repository katmanı — Paket C
-  migrations/       Alembic veritabanı migration'ları      — Paket C
-  schemas/          Ortak Pydantic şemaları (3 onay)       — Paket A
-  extraction/       PDF → Holding çıkarımı (LLM)           — Paket A
-  research/         Fon kodundan KAP keşfi ve tam zincir   — Paket A
-  exposure/         Look-through / risk motoru             — Paket B
+  app/              FastAPI uygulaması                                  — Paket C
+  storage/          SeaweedFS (S3) + DB repository katmanı               — Paket C
+  migrations/       Alembic veritabanı migration'ları                    — Paket C
+  schemas/          Ortak Pydantic şemaları                              — ortak (3 onay)
+  extraction/       PDF → Holding: kural tabanlı baseline, LLM, doğrulama — Paket A
+  research/         Fon kodundan KAP keşfi ve tam zincir                 — Paket A
+  exposure/         Look-through / risk motoru                           — Paket B
     tools/          Graf çizimi, HTML çıktısı, fixture dönüşümü (elle çalışır)
+  scripts/          Komut satırı: corpus yükleme, araştırma, değerlendirme, review export/import
   tests/            pytest; fixtures/ ve recorded/ (kayıtlı LLM çıktıları)
   evaluations/      Gerçek LLM / piyasa verisi değerlendirmeleri (CI'da çalışmaz)
-frontend/           Next.js (TypeScript, Tailwind, App Router)
+frontend/           Next.js (TypeScript, Tailwind, App Router)               — Paket C
+deploy/             Test ortamı (compose.test.yml) ve smoke testi            — Paket C
 docs/veri-sozlesmesi.md  Ortak veri sözleşmesi: alanlar, tablolar, yazma/okuma, API
 docs/decisions/     Karar notları
-docs/plans/         Sprint planları
+docs/notes/         Veri bulguları, gold set rehberi, ölçüm kuralları, kullanım koşulları
+docs/plans/         Sprint planları (güncel plan: issue #76)
+docs/release-ve-rollback.md  Sürüm, deploy ve rollback adımları
+docs/lisanslar.md   Kütüphaneler, araçlar ve verinin lisansları
+docs/yapay-zeka-beyani.md    Yapay zekâ kullanımı beyanı
 data/corpus.csv     Rapor listesi (KAP linki + SHA-256)
+data/gold/          Elle etiketlenmiş değerlendirme verisi
+data/review_decisions.json   Reviewer kararları (scripts.export_reviews / import_reviews)
 data/raw/           KAP PDF'leri (<KOD>/<KOD>_<dönem>.pdf); başka yerde PDF yok
 ```
 
@@ -40,7 +48,8 @@ cp .env.example .env
 docker compose up --build
 ```
 
-- Web: http://localhost:3000 · API: http://localhost:8000/docs · SeaweedFS admin: http://localhost:23646
+- Web: http://localhost:3000 · API: http://localhost:8000/docs (başka bir şey bu portları kullanıyorsa
+  `.env`'de `WEB_PORT` / `API_PORT`) · SeaweedFS admin: http://localhost:23646
   (kullanıcı/şifre: `.env`'deki `S3_ACCESS_KEY` / `S3_SECRET_KEY`) · S3 API: http://localhost:8333
 - Durdurmak: `docker compose down` (verileri de silmek için `docker compose down -v`)
 - Postgres ve SeaweedFS'i Docker'da çalıştırıp backend'i lokalde geliştirmek için:
@@ -178,7 +187,9 @@ PDF, düzeltme ve exposure tiplerinin tamamı backend OpenAPI belgesinden üreti
   `backend/evaluations/` altına yazılır ve elle tetiklenen *Evaluation* workflow'u ile çalışır.
 - `.env` git'e girmez. KAP PDF'leri yalnızca `data/raw/` altında durur ve üzerine yazılmaz; yeni
   bir revizyon yeni dosya olarak eklenir (`docs/decisions/0007-pdfler-repoda.md`).
-- PR'lar küçük (ideal < 300 satır); inceleme 24 saat içinde.
+- PR'lar küçük (ideal < 300 satır **elle yazılmış kod**; üretilen dosyalar — `openapi.json`,
+  `schema.d.ts`, mock JSON, kilit dosyaları — sayılmaz). Büyük bir iş birkaç commit'e bölünür ve
+  açıklama sırayla okunacak şekilde yazılır. İnceleme 24 saat içinde.
 - Önemli kararlar `docs/decisions/` altına yazılır.
 - Veritabanı şeması yalnızca Alembic migration ile değişir; her migration geri alınabilir olmalı.
   Kurallar ve rollback prosedürü: [`.claude/skills/db-migrations/SKILL.md`](.claude/skills/db-migrations/SKILL.md)
