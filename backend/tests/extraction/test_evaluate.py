@@ -5,13 +5,16 @@ number is known in advance. (The real gold drafts are not used: they were pre-fi
 baseline, so scoring against them would be circular.)
 """
 
+import csv
 from dataclasses import replace
 from decimal import Decimal
 
 import pytest
 
 from extraction.baseline import parse_report
-from extraction.evaluate import GoldRow, score
+from extraction.evaluate import GoldRow, read_gold, score
+from schemas.holding import AssetType
+from scripts.ingest_corpus import ROOT
 from tests.extraction.test_baseline import IRF_META, IRF_PAGES
 
 
@@ -156,3 +159,106 @@ def test_candidate_order_does_not_decide_correctness(irf):
     s = score([lot], [wrong, right])
     assert (s.matched, s.correct) == (1, 1)
     assert s.mistakes == [f"gold row 99: missed ({lot.isin}, {lot.value})"]
+
+
+def test_single_ratio_reports_get_a_weight_error(irf):
+    """#57: labels say "unknown", the extractor works the base out; the number is the same one."""
+    gold = [replace(g, weight_basis="unknown") for g in gold_from(irf)]
+    off = [
+        h.model_copy(update={"weight": h.weight + Decimal("0.0015")}) if h.row_no == 4 else h
+        for h in irf
+    ]
+    s = score(off, gold)
+    assert (len(s.weight_errors_pp), s.basis_mismatches) == (23, 0)
+    assert s.max_weight_error_pp == Decimal("0.15")
+
+
+def test_a_row_nobody_can_find_in_the_report_is_not_correct(irf):
+    s = score(irf, gold_from(irf), bad_quotes={4})
+    assert (s.matched, s.correct) == (23, 22)
+    assert "wrong quote" in s.mistakes[0]
+
+
+def test_a_fund_code_the_report_does_not_print(irf):
+    """Empty is accepted there and counted; a wrong code never is."""
+    gold = gold_from(irf)
+    i = next(i for i, g in enumerate(gold) if g.held_fund_code)
+    empty = [h.model_copy(update={"held_fund_code": None}) if h is irf[i] else h for h in irf]
+    assert score(empty, gold).correct == 22  # printed, so it should have been read
+
+    gold[i] = replace(gold[i], fund_code_printed=False)
+    s = score(empty, gold)
+    assert (s.correct, s.unlinked_funds) == (23, 1)
+    wrong = [h.model_copy(update={"held_fund_code": "ZZZ"}) if h is irf[i] else h for h in irf]
+    assert score(wrong, gold).correct == 22
+
+
+def test_gold_files_know_which_codes_are_printed():
+    gold = read_gold(ROOT / "data/gold/TPC_2026-09.csv")
+    gmstr = next(g for g in gold if g.held_fund_code == "FGS")
+    assert gmstr.fund_code_printed  # its ticker is, GMSTR
+
+
+# --- Astra's review -------------------------------------------------------------------------------
+
+
+def test_the_score_does_not_depend_on_the_order_of_the_rows(irf):
+    good, copy = irf[3], irf[3].model_copy(update={"row_no": 99})
+    for rows in ([good, copy], [copy, good]):
+        s = score(rows, gold_from([good]), bad_quotes={99})
+        assert (s.correct, s.predicted_rows) == (1, 2)
+    other_type = copy.model_copy(update={"asset_type": AssetType.EQUITY, "held_fund_code": None})
+    for rows in ([good, other_type], [other_type, good]):
+        assert score(rows, gold_from([good])).correct == 1
+
+
+def test_rows_that_could_not_be_read_cost_precision(irf):
+    s = score(irf, gold_from(irf), dropped=2)
+    assert (s.correct, s.predicted_rows, s.recall) == (23, 25, 1.0)
+    assert s.precision == 23 / 25
+
+
+def test_an_empty_gold_file_verifies_nothing(irf):
+    assert not score(irf, []).gold_verified
+
+
+@pytest.mark.parametrize(
+    ("quote", "note", "printed"),
+    [
+        ("BGP-AK PORTFÖY 1,00", "", True),
+        ("", "", True),  # no quote was found: that proves nothing
+        ("AK PORTFÖY 1,00", "etiketlendi (...): PDF'ten elle; kod KAP'tan", False),
+        ("AK PORTFÖY 1,00", "kod KAP’tan", False),  # Excel's curly apostrophe
+        ("BGP-AK PORTFÖY 1,00", "kod KAP'tan", True),  # it is printed after all
+    ],
+)
+def test_only_the_labeller_says_a_code_is_not_printed(tmp_path, quote, note, printed):
+    with open(ROOT / "data/gold/IRF_2026-09.csv", encoding="utf-8") as f:
+        fields = next(csv.DictReader(f))
+    fields |= {"held_fund_code": "BGP", "asset_type": "fund", "quote": quote, "notes": note}
+    path = tmp_path / "x.csv"
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=list(fields))
+        writer.writeheader()
+        writer.writerow(fields)
+    assert read_gold(path)[0].fund_code_printed is printed
+
+
+def test_a_vague_row_does_not_take_the_only_match_of_a_specific_one(irf):
+    """TPC's two silver options are both worth 0 and differ only in their names."""
+    base = irf[1].model_copy(update={"value": Decimal(0)})
+    names = ("SLV NOV2026 65 C", "SLV OCT2026 63 C")
+    gold = gold_from(
+        [base.model_copy(update={"name": n, "row_no": i}) for i, n in enumerate(names, 1)]
+    )
+    vague = base.model_copy(update={"name": "SLV", "row_no": 1})
+    exact = base.model_copy(update={"name": names[0], "row_no": 2})
+    for rows in ([vague, exact], [exact, vague]):
+        assert score(rows, gold).correct == 2
+
+
+def test_a_second_copy_of_a_row_does_not_decide_the_weight_error(irf):
+    copy = irf[0].model_copy(update={"row_no": 99, "weight": Decimal("0.5")})
+    for rows in ([*irf, copy], [copy, *irf]):
+        s = score(rows, gold_from(irf))
+        assert (s.correct, s.predicted_rows, s.max_weight_error_pp) == (23, 24, 0)
