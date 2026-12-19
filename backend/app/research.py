@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import get_settings
 from extraction.llm import LLMClient
-from research.chain import KnownFile, Outcome, Research, research_fund, research_lock
+from research.chain import KnownFile, Outcome, Research, Step, research_fund, research_lock
 from storage import research_jobs
 from storage.db import get_engine, get_session
 from storage.models import JobState, ResearchJob
@@ -65,6 +65,8 @@ class ResearchResult(BaseModel):
 
 
 class ResearchJobOut(BaseModel):
+    """result is set while the job runs too: the steps done so far, heaviest fund first (#89)."""
+
     id: int
     fund_code: str
     as_of: date | None
@@ -77,28 +79,28 @@ class ResearchJobOut(BaseModel):
     result: ResearchResult | None
 
 
+def step_json(step: Step) -> dict[str, Any]:
+    """One fund's step as it is stored on the job (and served as ResearchStep)."""
+    report = step.report
+    return {
+        "fund_code": step.fund_code,
+        "weight": step.weight,
+        "outcome": step.outcome.value,
+        "detail": step.detail,
+        "period_end": report.period_end.isoformat() if report else None,
+        "published_at": report.published_at.isoformat() if report else None,
+        "kap_url": report.url if report else None,
+        "document_id": step.document_id,
+        "extraction_run_id": step.run_id,
+        "new": step.new,
+    }
+
+
 def result_json(research: Research) -> dict[str, Any]:
     """The Research as it is stored on the job (and served as ResearchResult)."""
-    steps = []
-    for step in research.steps:
-        report = step.report
-        steps.append(
-            {
-                "fund_code": step.fund_code,
-                "weight": step.weight,
-                "outcome": step.outcome.value,
-                "detail": step.detail,
-                "period_end": report.period_end.isoformat() if report else None,
-                "published_at": report.published_at.isoformat() if report else None,
-                "kap_url": report.url if report else None,
-                "document_id": step.document_id,
-                "extraction_run_id": step.run_id,
-                "new": step.new,
-            }
-        )
     return {
         "reference_date": research.reference_date.isoformat() if research.reference_date else None,
-        "steps": steps,
+        "steps": [step_json(step) for step in research.steps],
         "below_cutoff": dict(sorted(research.below_cutoff.items(), key=lambda kv: -kv[1])),
         "refused": research.refused,
         "requests": research.requests,
@@ -133,6 +135,22 @@ class ResearchRunner:
             with self.sessions() as session:
                 research_jobs.add_progress(session, job_id, code, stage)
 
+        done: list[dict[str, Any]] = []
+
+        def on_step(step: Step) -> None:
+            """Each fund's outcome as soon as it is known, heaviest first (#89)."""
+            done.append(step_json(step))
+            reference = done[0]["period_end"] if done[0]["fund_code"] == fund_code else None
+            partial = {
+                "reference_date": reference,
+                "steps": list(done),
+                "below_cutoff": {},
+                "refused": None,
+                "requests": 0,
+            }
+            with self.sessions() as session:
+                research_jobs.save_partial(session, job_id, partial)
+
         try:
             llm = self.llm()
             with research_lock(self.sessions.kw["bind"]) as free:
@@ -152,6 +170,7 @@ class ResearchRunner:
                         known_files=self.known_files(),
                         llm_log=self.llm_log,
                         progress=progress,
+                        on_step=on_step,
                     )
         except Exception as exc:  # the job must end, whatever went wrong
             LOGGER.exception("research job %s failed", job_id)

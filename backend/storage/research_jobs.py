@@ -74,6 +74,11 @@ def add_progress(session: Session, job_id: int, fund_code: str, stage: str) -> N
     session.commit()
 
 
+def save_partial(session: Session, job_id: int, result: dict[str, Any]) -> None:
+    """The steps done so far, while the job is still running (#89): the screen fills them in."""
+    _change(session, job_id, result=result)
+
+
 def finish(session: Session, job_id: int, result: dict[str, Any]) -> None:
     _change(session, job_id, state=JobState.DONE, result=result, finished_at=_now())
 

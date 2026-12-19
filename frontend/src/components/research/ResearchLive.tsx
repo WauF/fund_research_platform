@@ -53,9 +53,12 @@ export function ResearchLive({ initial }: { initial: ResearchJob }) {
   const seen = [...new Set(job.progress.map((entry) => entry.fund_code))];
   const last = job.progress.at(-1);
   const result = job.result;
-  const exposureHref = result?.reference_date
-    ? `/funds/${job.fund_code}?as_of=${result.reference_date}`
-    : `/funds/${job.fund_code}`;
+  const running = active(job);
+  const asOf = result?.reference_date ? `as_of=${result.reference_date}` : "";
+  const exposureHref = `/funds/${job.fund_code}${asOf ? `?${asOf}` : ""}`;
+  // Flagged reports keep the reviewed view closed; the draft view shows them (decision 0017).
+  const draftHref = `/funds/${job.fund_code}?${asOf ? `${asOf}&` : ""}unreviewed=1`;
+  const needsReview = result?.steps.some((step) => step.outcome === "needs_review") ?? false;
 
   return (
     <div className="space-y-5">
@@ -86,7 +89,16 @@ export function ResearchLive({ initial }: { initial: ResearchJob }) {
         </div>
       )}
 
-      {result && (
+      {result && running && (
+        <>
+          <p className="text-sm text-zinc-600">
+            Şu ana kadar {result.steps.length} fon; en ağır fondan başlayarak, her fon bitince eklenir.
+          </p>
+          <Steps steps={result.steps} />
+        </>
+      )}
+
+      {result && !running && (
         <>
           <div className="flex flex-wrap items-center gap-3">
             <Link
@@ -95,6 +107,15 @@ export function ResearchLive({ initial }: { initial: ResearchJob }) {
             >
               Maruziyeti aç
             </Link>
+            {needsReview && (
+              <Link
+                href={draftHref}
+                className="rounded-md border border-amber-400 bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-900 hover:bg-amber-100"
+                title="Karar 0017: inceleme bekleyen raporları da kullanan taslak görünüm"
+              >
+                Taslak görünüm (incelenmemişler dahil)
+              </Link>
+            )}
             <p className="text-xs text-zinc-500">
               Maruziyet yalnız incelenmiş ya da sorunsuz raporları kullanır; aşağıda açılmayanların nedeni yazıyor.
             </p>

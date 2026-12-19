@@ -138,3 +138,29 @@ def test_listing_and_missing_jobs(client, runner) -> None:
     assert [job["fund_code"] for job in client.get("/research?fund_code=IRF").json()] == ["IRF"]
     assert client.get("/research?fund_code=GTM").json() == []
     assert client.get("/research/999").status_code == 404
+
+
+def test_the_tree_fills_in_while_the_research_runs(client, runner, monkeypatch) -> None:
+    """#89, #77: each fund's outcome is on the job as soon as it is known, heaviest first."""
+    saved: list[dict] = []
+    real = research_jobs.save_partial
+
+    def record(session, job_id, result):
+        saved.append(result)
+        real(session, job_id, result)
+
+    monkeypatch.setattr(research_jobs, "save_partial", record)
+
+    job = client.post("/funds/IRF/research").json()
+    done = client.get(f"/research/{job['id']}").json()
+
+    assert saved, "no step was saved while the job ran"
+    first = saved[0]
+    assert [step["fund_code"] for step in first["steps"]] == ["IRF"]
+    assert first["reference_date"] == "2026-10-02"
+    assert [len(partial["steps"]) for partial in saved] == list(range(1, len(saved) + 1))
+    weights = [step["weight"] for step in saved[-1]["steps"]]
+    assert weights == sorted(weights, reverse=True)  # heaviest fund first
+    assert [s["fund_code"] for s in saved[-1]["steps"]] == [
+        s["fund_code"] for s in done["result"]["steps"]
+    ][: len(saved[-1]["steps"])]
