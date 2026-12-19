@@ -31,13 +31,22 @@ import {
 } from "./types";
 
 const documents = (documentsJson as DocumentPage).items;
+// The mock files predate open_issues (#71): nothing is reviewed in them, so every issue is open.
+type MockRun = Omit<RunOut, "issues" | "open_issues"> & { issues: Omit<RunOut["issues"][number], "after_correction">[] };
+function withOpenIssues(run: MockRun): RunOut {
+  const issues = run.issues.map((issue) => ({ ...issue, after_correction: false }));
+  return { ...run, issues, open_issues: issues };
+}
 const runsByDocument: Record<number, RunOut[]> = {
-  1: runs1Json as RunOut[],
-  2: runs2Json as RunOut[],
+  1: (runs1Json as unknown as MockRun[]).map(withOpenIssues),
+  2: (runs2Json as unknown as MockRun[]).map(withOpenIssues),
 };
 /** One holdings file per run: the response of GET /documents/{id}/holdings?run_id=<run>. */
 const holdingsByRun: Record<string, HoldingsOut> = Object.fromEntries(
-  [holdings1Json as HoldingsOut, holdings2Json as HoldingsOut].map((item) => [item.run.id, item]),
+  [holdings1Json, holdings2Json].map((raw) => {
+    const item = raw as unknown as Omit<HoldingsOut, "run"> & { run: MockRun };
+    return [item.run.id, { ...item, run: withOpenIssues(item.run) } as HoldingsOut];
+  }),
 );
 function hhi(weights: number[]): number {
   const total = weights.reduce((sum, weight) => sum + Math.abs(weight), 0);
@@ -187,6 +196,8 @@ export async function saveCorrection(
       old_value: oldValue,
       new_value: input.value,
       note: input.note,
+      issue_codes: null,
+      outcome: input.outcome ?? "value_fixed",
       created_by: input.created_by,
     }),
   );
@@ -199,7 +210,15 @@ export async function saveResolution(
   rowNo: number | null,
   input: ReviewInput,
 ): Promise<Result<Correction>> {
-  const decision = { row_no: rowNo, field: null, old_value: null, new_value: null, ...input };
+  const decision = {
+    row_no: rowNo,
+    field: null,
+    old_value: null,
+    new_value: null,
+    ...input,
+    issue_codes: input.issue_codes ?? null,
+    outcome: input.outcome ?? "checked",
+  };
   return ok(add(documentId, runId, decision));
 }
 

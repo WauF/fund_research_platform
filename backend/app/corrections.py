@@ -1,11 +1,12 @@
-"""Corrections and resolutions of an extraction run (#33, REQ-11).
+"""Corrections and resolutions of an extraction run (#33, #71, REQ-11).
 
 Three actions, all kept as separate rows next to the untouched extraction (storage.corrections):
-- correct a field of a row;
+- correct a field of a row; the checks that read that field run again on the corrected row;
 - resolve a row's issues with a note, changing nothing (e.g. KAP's own misprint, BGP 263);
 - resolve the report's report-level issues with a note (e.g. ZBJ, EIB).
-Every action needs a note and a reviewer name. Once everything that flagged a run is reviewed,
-the run counts as ok for look-through (decision 0008).
+A resolution names the issues it is about (issue_codes; without it, all that are open). Every
+action needs a note, a reviewer name and says what the reviewer found (outcome). Once nothing that
+flagged a run is open, the run counts as ok for look-through (decision 0008).
 """
 
 from datetime import datetime
@@ -19,7 +20,7 @@ from sqlalchemy.orm import Session
 from extraction import isin as isin_mod
 from storage import corrections, documents, extractions
 from storage.db import get_session
-from storage.models import Correction, CorrectionField, ExtractionRun
+from storage.models import Correction, CorrectionField, CorrectionOutcome, ExtractionRun
 
 router = APIRouter(prefix="/documents", tags=["corrections"])
 
@@ -34,7 +35,24 @@ class ReviewInput(BaseModel):
     created_by: str = Field(min_length=2, max_length=64, description="Reviewer's name")
 
 
+class ResolutionInput(ReviewInput):
+    issue_codes: list[str] | None = Field(
+        default=None,
+        description="The open issues this note is about; omitted: all that are open (#71)",
+    )
+    outcome: CorrectionOutcome = Field(
+        default=CorrectionOutcome.CHECKED,
+        description="checked (the record is right), pdf_wrong (the PDF itself is wrong) or "
+        "row_missing (a row the report lacks or we can't read)",
+    )
+
+
 class CorrectionInput(ReviewInput):
+    outcome: CorrectionOutcome = Field(
+        default=CorrectionOutcome.VALUE_FIXED,
+        description="value_fixed (the extraction misread it) or pdf_wrong (the PDF is wrong and "
+        "the corrected value is what it should say)",
+    )
     field: CorrectionField
     value: str = Field(
         min_length=1,
@@ -52,6 +70,8 @@ class CorrectionOut(BaseModel):
     old_value: str | None
     new_value: str | None
     note: str
+    issue_codes: list[str] | None = Field(description="None: every issue that was open (#71)")
+    outcome: CorrectionOutcome | None = Field(description="None: decided before #71")
     created_by: str
     created_at: datetime
 
@@ -98,7 +118,14 @@ def add_correction(
         )
     try:
         correction = corrections.add_correction(
-            session, run, row_no, body.field, body.value, note=body.note, created_by=body.created_by
+            session,
+            run,
+            row_no,
+            body.field,
+            body.value,
+            note=body.note,
+            created_by=body.created_by,
+            outcome=body.outcome,
         )
     except LookupError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from None
@@ -113,18 +140,14 @@ def add_correction(
     responses=NOT_FOUND | NOTHING_TO_RESOLVE,
 )
 def resolve_row(
-    document_id: int, run_id: UUID, row_no: RowNo, body: ReviewInput, session: SessionDep
+    document_id: int, run_id: UUID, row_no: RowNo, body: ResolutionInput, session: SessionDep
 ) -> CorrectionOut:
     """Resolve a row's issues with a note, changing nothing: the stored row is right as is."""
     run = _require_run(session, document_id, run_id)
     try:
-        resolution = corrections.add_resolution(
-            session, run, row_no, note=body.note, created_by=body.created_by
-        )
+        resolution = _resolve(session, run, row_no, body)
     except LookupError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from None
-    except corrections.NothingToResolve as exc:
-        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
     return _out(resolution)
 
 
@@ -134,14 +157,27 @@ def resolve_row(
     responses=NOT_FOUND | NOTHING_TO_RESOLVE,
 )
 def resolve_report(
-    document_id: int, run_id: UUID, body: ReviewInput, session: SessionDep
+    document_id: int, run_id: UUID, body: ResolutionInput, session: SessionDep
 ) -> CorrectionOut:
     """Resolve the report-level issues of a run (row_no None) with a note, changing nothing."""
     run = _require_run(session, document_id, run_id)
+    return _out(_resolve(session, run, None, body))
+
+
+def _resolve(
+    session: Session, run: ExtractionRun, row_no: int | None, body: ResolutionInput
+) -> Correction:
     try:
-        resolution = corrections.add_resolution(
-            session, run, None, note=body.note, created_by=body.created_by
+        return corrections.add_resolution(
+            session,
+            run,
+            row_no,
+            note=body.note,
+            created_by=body.created_by,
+            issue_codes=body.issue_codes,
+            outcome=body.outcome,
         )
     except corrections.NothingToResolve as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
-    return _out(resolution)
+    except corrections.CorrectionError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None

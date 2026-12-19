@@ -124,13 +124,16 @@ async function Review({ params, searchParams }: Props) {
   const { run, summary, holdings } = holdingsResult.data;
   const corrections: Correction[] = correctionsResult.ok ? correctionsResult.data : [];
   const correctedByRow = latestCorrections(corrections);
+  // What is still open after review (#71): unresolved issues, and those a corrected value raised.
   const issuesByRow = new Map<number, IssueOut[]>();
-  for (const issue of run.issues) {
+  for (const issue of run.open_issues) {
     if (issue.row_no === null || issue.row_no === undefined) continue;
     issuesByRow.set(issue.row_no, [...(issuesByRow.get(issue.row_no) ?? []), issue]);
   }
-  const reportIssues = run.issues.filter((issue) => issue.row_no === null || issue.row_no === undefined);
-  const reportResolution = corrections.find((item) => item.row_no === null);
+  const isReport = (issue: IssueOut) => issue.row_no === null || issue.row_no === undefined;
+  const reportIssues = run.issues.filter(isReport);
+  const reportOpen = run.open_issues.filter(isReport);
+  const reportResolution = corrections.findLast((item) => item.row_no === null);
   const mockCorrections = mocked.includes("corrections");
 
   // The fund code and the period come from the summary, or from the first holding.
@@ -181,11 +184,18 @@ async function Review({ params, searchParams }: Props) {
       {!correctionsResult.ok && <DataError what="Düzeltmeler" message={correctionsResult.message} />}
 
       {reportIssues.length > 0 && (
-        <Notice tone="warning" title={`Rapor düzeyinde ${reportIssues.length} sorun`}>
+        <Notice
+          tone="warning"
+          title={
+            reportOpen.length > 0
+              ? `Rapor düzeyinde ${reportOpen.length} açık sorun`
+              : `Rapor düzeyinde ${reportIssues.length} sorun`
+          }
+        >
           <div className="mt-2">
-            <IssueList issues={reportIssues} />
+            <IssueList issues={reportOpen.length > 0 ? reportOpen : reportIssues} />
           </div>
-          {reportResolution ? (
+          {reportResolution && reportOpen.length === 0 ? (
             <p className="mt-3 flex flex-wrap items-center gap-2 text-sm">
               <StatusBadge status="ok" label="incelendi" />
               <span>{reportResolution.note}</span>
@@ -196,7 +206,7 @@ async function Review({ params, searchParams }: Props) {
           ) : (
             correctionsResult.ok && (
               <div className="mt-3 max-w-xl">
-                <ResolveForm documentId={documentId} runId={run.id} rowNo={null} />
+                <ResolveForm documentId={documentId} runId={run.id} rowNo={null} issues={reportOpen} />
               </div>
             )
           )}

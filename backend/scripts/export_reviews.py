@@ -115,6 +115,8 @@ def export(session: Session, root: Path = ROOT) -> tuple[list[dict[str, Any]], l
                 "old_value": correction.old_value,
                 "new_value": correction.new_value,
                 "note": correction.note,
+                "issue_codes": correction.issue_codes,
+                "outcome": correction.outcome.value if correction.outcome else None,
                 "created_by": correction.created_by,
                 "created_at": correction.created_at.isoformat(),
             }

@@ -212,6 +212,15 @@ class CorrectionField(StrEnum):
     ASSET_TYPE = "asset_type"
 
 
+class CorrectionOutcome(StrEnum):
+    """What the reviewer found (#71). None on decisions made before it was asked."""
+
+    VALUE_FIXED = "value_fixed"  # the extraction misread it; the corrected value is the PDF's
+    PDF_WRONG = "pdf_wrong"  # the PDF itself is wrong (a KAP misprint); kept or set on purpose
+    ROW_MISSING = "row_missing"  # a row the report lacks or we can't read, and can't be fixed
+    CHECKED = "checked"  # looked at the PDF: the stored record is right as it is
+
+
 class Correction(Base):
     """A reviewer's decision on an extraction run: a field correction or a resolution (#33).
 
@@ -236,6 +245,12 @@ class Correction(Base):
     old_value: Mapped[str | None] = mapped_column(Text)
     new_value: Mapped[str | None] = mapped_column(Text)
     note: Mapped[str] = mapped_column(Text)
+    # A resolution clears only these issue codes of its row (or report); None: every one, as
+    # every decision did before #71.
+    issue_codes: Mapped[list[str] | None] = mapped_column(JsonColumn)
+    outcome: Mapped[CorrectionOutcome | None] = mapped_column(
+        str_enum(CorrectionOutcome, "correction_outcome", 16)
+    )
     # A name for now (no auth yet): a correction without a reviewer is not a review.
     created_by: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(

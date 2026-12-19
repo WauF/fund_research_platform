@@ -269,3 +269,141 @@ def test_a_run_of_another_document_is_not_found(client, session, document_id) ->
     run = flagged_run(session, document_id, [ROW_ISSUE])
     response = client.post(f"/documents/{document_id + 1}/runs/{run.id}/resolutions", json=WHO)
     assert response.status_code == 404
+
+
+# --- #71: a correction must not hide other problems -----------------------------------------------
+
+QUOTE_ISSUE = {"code": "quote_not_found", "message": "quote not found on page 1", "row_no": 1}
+
+
+def _open(run) -> list[tuple]:
+    return sorted(
+        (i["row_no"] or 0, i["code"], i.get("after_correction", False))
+        for i in corrections.effective_run(run).open_issues
+    )
+
+
+def test_a_correction_reruns_its_check_and_clears_it_when_it_passes(session, document_id) -> None:  # noqa: F811
+    run = flagged_run(session, document_id, [ROW_ISSUE])
+
+    corrections.add_correction(session, run, 1, CorrectionField.WEIGHT, "0.1204", **WHO)
+
+    assert _open(run) == []
+    assert corrections.effective_status(run) is Status.OK
+
+
+def test_a_corrected_value_that_still_fails_its_check_stays_open(session, document_id) -> None:  # noqa: F811
+    run = flagged_run(session, document_id, [ROW_ISSUE])
+
+    corrections.add_correction(session, run, 1, CorrectionField.WEIGHT, "0.5", **WHO)
+
+    assert _open(run) == [(1, "weight_value_mismatch", True)]
+    message = corrections.effective_run(run).open_issues[0]["message"]
+    assert message.startswith("weight 0.5000, but value / portfolio value is 0.1204")
+    assert corrections.effective_status(run) is Status.NEEDS_REVIEW
+
+
+def test_a_correction_leaves_the_rows_other_issues_open(session, document_id) -> None:  # noqa: F811
+    run = flagged_run(session, document_id, [ROW_ISSUE, QUOTE_ISSUE])
+
+    corrections.add_correction(session, run, 1, CorrectionField.WEIGHT, "0.1204", **WHO)
+    assert _open(run) == [(1, "quote_not_found", False)]
+
+    corrections.add_resolution(session, run, 1, issue_codes=["quote_not_found"], **WHO)
+    assert _open(run) == []
+    assert corrections.effective_status(run) is Status.OK
+
+
+def test_a_wrong_value_typed_into_an_ok_report_flags_it(session, document_id) -> None:  # noqa: F811
+    run = save(session, document_id)
+    assert corrections.effective_status(run) is Status.OK
+
+    corrections.add_correction(session, run, 2, CorrectionField.WEIGHT, "0.9", **WHO)
+
+    assert _open(run) == [(2, "weight_value_mismatch", True)]
+    assert corrections.effective_status(run) is Status.NEEDS_REVIEW
+    statuses = [h.status for h in corrections.effective_run(run).holdings]
+    assert statuses == [Status.OK, Status.NEEDS_REVIEW]
+
+
+def test_an_isin_correction_reruns_the_check_digit(session, document_id) -> None:  # noqa: F811
+    issue = {"code": "isin_check_digit", "message": "TRYAKPO00626 fails", "row_no": 1}
+    run = flagged_run(session, document_id, [issue])
+
+    corrections.add_correction(session, run, 1, CorrectionField.ISIN, "TRYAKPO00626", **WHO)
+    assert _open(run) == [(1, "isin_check_digit", True)]
+
+    corrections.add_correction(session, run, 1, CorrectionField.ISIN, "TRYAKPO00625", **WHO)
+    assert _open(run) == []
+
+
+def test_a_note_resolves_only_the_issues_it_names(session, document_id) -> None:  # noqa: F811
+    run = flagged_run(session, document_id, [ROW_ISSUE, QUOTE_ISSUE])
+
+    corrections.add_resolution(session, run, 1, issue_codes=["weight_value_mismatch"], **WHO)
+
+    assert _open(run) == [(1, "quote_not_found", False)]
+    with pytest.raises(corrections.CorrectionError, match="weight_value_mismatch is not open"):
+        corrections.add_resolution(session, run, 1, issue_codes=["weight_value_mismatch"], **WHO)
+    with pytest.raises(corrections.CorrectionError, match="issue_codes is empty"):
+        corrections.add_resolution(session, run, 1, issue_codes=[], **WHO)
+
+
+def test_a_note_without_codes_does_not_clear_what_a_later_correction_raises(
+    session,  # noqa: F811
+    document_id,  # noqa: F811
+) -> None:
+    run = flagged_run(session, document_id, [ROW_ISSUE, QUOTE_ISSUE])
+    corrections.add_resolution(session, run, 1, **WHO)  # before #71: every open issue
+    assert _open(run) == []
+
+    corrections.add_correction(session, run, 1, CorrectionField.WEIGHT, "0.5", **WHO)
+
+    assert _open(run) == [(1, "weight_value_mismatch", True)]
+    # The raised issue can itself be resolved, e.g. when the PDF prints that weight.
+    corrections.add_resolution(
+        session, run, 1, issue_codes=["weight_value_mismatch"], outcome="pdf_wrong", **WHO
+    )
+    assert _open(run) == []
+
+
+def test_outcomes_are_kept_and_checked(session, document_id) -> None:  # noqa: F811
+    run = flagged_run(session, document_id, [ROW_ISSUE])
+
+    fixed = corrections.add_correction(session, run, 1, CorrectionField.WEIGHT, "0.1204", **WHO)
+    misprint = corrections.add_correction(
+        session, run, 2, CorrectionField.WEIGHT, "0.1204", outcome="pdf_wrong", **WHO
+    )
+
+    assert (fixed.outcome, misprint.outcome) == ("value_fixed", "pdf_wrong")
+    with pytest.raises(corrections.CorrectionError, match="value_fixed or pdf_wrong"):
+        corrections.add_correction(
+            session, run, 1, CorrectionField.WEIGHT, "0.12", outcome="row_missing", **WHO
+        )
+    report = flagged_run(session, document_id, [REPORT_ISSUE], report_level=True)
+    missing = corrections.add_resolution(session, report, None, outcome="row_missing", **WHO)
+    assert (missing.outcome, missing.issue_codes) == ("row_missing", None)
+    with pytest.raises(corrections.CorrectionError, match="needs a field correction"):
+        corrections.add_resolution(session, report, 1, outcome="value_fixed", **WHO)
+
+
+def test_the_api_takes_the_scope_and_shows_what_is_still_open(client, session, document_id) -> None:  # noqa: F811
+    run = flagged_run(session, document_id, [ROW_ISSUE, QUOTE_ISSUE])
+    url = base(document_id, run)
+
+    narrow = client.post(
+        f"{url}/holdings/1/resolutions",
+        json={**WHO, "issue_codes": ["quote_not_found"], "outcome": "pdf_wrong"},
+    )
+    wrong = client.post(f"{url}/holdings/1/resolutions", json={**WHO, "issue_codes": ["nope"]})
+    holdings = client.get(f"/documents/{document_id}/holdings", params={"run_id": str(run.id)})
+
+    assert narrow.status_code == 201
+    assert narrow.json()["issue_codes"] == ["quote_not_found"]
+    assert narrow.json()["outcome"] == "pdf_wrong"
+    assert wrong.status_code == 422 and "nope is not open on row 1" in wrong.json()["detail"]
+    open_issues = holdings.json()["run"]["open_issues"]
+    assert [(i["code"], i["after_correction"]) for i in open_issues] == [
+        ("weight_value_mismatch", False)
+    ]
+    assert holdings.json()["run"]["effective_status"] == "needs_review"

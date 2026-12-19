@@ -28,6 +28,8 @@ class IssueOut(BaseModel):
     code: str
     message: str
     row_no: int | None = None  # None: the issue concerns the whole report
+    # Found by a check that ran again on a reviewer's corrected value (#71).
+    after_correction: bool = False
 
 
 class RunOut(BaseModel):
@@ -40,6 +42,9 @@ class RunOut(BaseModel):
     # the run (#33). status above stays what validation said.
     effective_status: Status
     issues: list[IssueOut]
+    # The issues still open after review: those not resolved yet, and those a corrected value
+    # raised (after_correction). Empty once effective_status is ok (#71).
+    open_issues: list[IssueOut]
     holding_count: int
     created_at: datetime
 
@@ -74,14 +79,16 @@ def _clean_schema[T: BaseModel](record: T | None) -> T | None:
 
 
 def _run_out(run: ExtractionRun, holding_count: int) -> RunOut:
+    view = corrections.effective_run(run)
     return RunOut(
         id=run.id,
         document_id=run.document_id,
         model=run.model,
         prompt_version=run.prompt_version,
         status=run.status,
-        effective_status=corrections.effective_status(run),
+        effective_status=view.status,
         issues=[IssueOut(**issue) for issue in run.issues],
+        open_issues=[IssueOut(**issue) for issue in view.open_issues],
         holding_count=holding_count,
         created_at=run.created_at,
     )

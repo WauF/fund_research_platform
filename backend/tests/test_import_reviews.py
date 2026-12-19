@@ -202,3 +202,32 @@ def test_the_committed_decisions_apply_to_a_clean_load(_, session_factory, s3):
     }
     assert set(refused) == KNOWN_STALE, refused
     assert all("now" in detail and "row_not_extracted" in detail for detail in refused.values())
+
+
+def test_scope_and_outcome_survive_the_round_trip(session_factory, tmp_path):
+    """#71: which issues a note was about, and what the reviewer found, come back as they were."""
+    with session_factory() as session:
+        run = _reviewed_report(session)
+        run.issues = [*run.issues, {"code": "quote_not_found", "message": "m", "row_no": 2}]
+        session.commit()
+        corrections.add_resolution(
+            session,
+            run,
+            2,
+            issue_codes=["quote_not_found"],
+            outcome="pdf_wrong",
+            note="satır PDF'te bozuk basılmış",
+            created_by="Akif",
+        )
+        decisions, _ = export(session, _corpus(tmp_path))
+        _forget_decisions(session)
+
+        import_decisions(session, decisions)
+
+        kept = session.scalars(select(Correction).order_by(Correction.id)).all()
+        assert [(c.issue_codes, c.outcome) for c in kept] == [
+            (None, "value_fixed"),
+            (None, "checked"),
+            (None, "checked"),
+            (["quote_not_found"], "pdf_wrong"),
+        ]

@@ -27,7 +27,9 @@ export type Correction = Schemas["CorrectionOut"];
 /** Body of POST .../holdings/{row_no}/corrections. Decimals are strings; weight is a fraction. */
 export type CorrectionInput = Schemas["CorrectionInput"];
 /** Body of POST .../holdings/{row_no}/resolutions and .../runs/{run_id}/resolutions. */
-export type ReviewInput = Schemas["ReviewInput"];
+export type ReviewInput = Schemas["ResolutionInput"];
+/** What the reviewer found (#71); null on decisions made before it was asked. */
+export type CorrectionOutcome = Schemas["CorrectionOutcome"];
 
 export type HoldingsQuery = {
   runId?: string;

@@ -103,6 +103,7 @@ def _already_there(run: ExtractionRun, decision: dict[str, Any]) -> bool:
         and c.new_value == decision["new_value"]
         and c.note == decision["note"]
         and c.created_by == decision["created_by"]
+        and c.issue_codes == decision.get("issue_codes")
         for c in run.corrections
     )
 
@@ -122,11 +123,21 @@ def _why_not(run: ExtractionRun, decision: dict[str, Any]) -> str | None:
 
 def _apply(session: Session, run: ExtractionRun, decision: dict[str, Any]) -> Result:
     created_at = datetime.fromisoformat(decision["created_at"])
-    who = {"note": decision["note"], "created_by": decision["created_by"]}
+    # issue_codes and outcome came with #71; a decision from before has neither (None).
+    who = {
+        "note": decision["note"],
+        "created_by": decision["created_by"],
+        "outcome": decision.get("outcome"),
+    }
     if decision["field"] is None:
         try:
             corrections.add_resolution(
-                session, run, decision["row_no"], created_at=created_at, **who
+                session,
+                run,
+                decision["row_no"],
+                issue_codes=decision.get("issue_codes"),
+                created_at=created_at,
+                **who,
             )
         except corrections.CorrectionError as exc:
             return Result(decision, Outcome.REFUSED, str(exc))

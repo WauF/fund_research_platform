@@ -277,7 +277,9 @@ def test_get_holdings_only_ok(client, session, document_id) -> None:
     latest_ok = client.get(f"/documents/{document_id}/holdings", params={"only_ok": True}).json()
 
     assert latest["run"]["status"] == "needs_review"
-    assert latest["run"]["issues"] == [{"code": "x", "message": "y", "row_no": None}]
+    issue = {"code": "x", "message": "y", "row_no": None, "after_correction": False}
+    assert latest["run"]["issues"] == [issue]
+    assert latest["run"]["open_issues"] == [issue]  # nothing reviewed yet (#71)
     assert latest_ok["run"]["id"] == str(ok.id)
 
 

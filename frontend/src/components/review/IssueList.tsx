@@ -12,7 +12,12 @@ export function IssueList({ issues }: { issues: IssueOut[] }) {
           <li key={index} title={`${issue.code}: ${issue.message}`} className="flex gap-2">
             <span aria-hidden className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
             <div className="min-w-0">
-              <p className="font-medium">{title}</p>
+              <p className="font-medium">
+                {title}
+                {issue.after_correction && (
+                  <span className="ml-2 rounded border border-amber-300 px-1 text-xs font-normal">düzeltmeden sonra</span>
+                )}
+              </p>
               {detail && <p className="break-words text-xs text-amber-800/80 tabular-nums">{detail}</p>}
             </div>
           </li>

@@ -48,6 +48,8 @@ export function CorrectionForm({
   const [field, setField] = useState<CorrectionField>("weight");
   const [value, setValue] = useState("");
   const [note, setNote] = useState("");
+  // #71: did the extraction misread it, or does the PDF itself print a wrong value?
+  const [outcome, setOutcome] = useState<"value_fixed" | "pdf_wrong">("value_fixed");
   const [createdBy] = useReviewerName();
   const [errors, setErrors] = useState<FieldErrors>({});
   // A weight that looks like the FPD one is saved only after a second click (see fpdSlip).
@@ -87,6 +89,7 @@ export function CorrectionForm({
         value,
         note,
         createdBy,
+        outcome,
       });
       if (response.ok) {
         setValue("");
@@ -191,7 +194,21 @@ export function CorrectionForm({
         />
         {errors.note && <p className="mt-1 text-xs text-red-700">{errors.note}</p>}
       </div>
+      <fieldset className="space-y-1 text-sm">
+        <legend className="text-xs text-zinc-600">Ne bulundu?</legend>
+        <label className="flex items-center gap-2">
+          <input type="radio" name="correction-outcome" checked={outcome === "value_fixed"} onChange={() => setOutcome("value_fixed")} />
+          Değer yanlış okunmuş; PDF&apos;teki doğru değeri yazdım
+        </label>
+        <label className="flex items-center gap-2">
+          <input type="radio" name="correction-outcome" checked={outcome === "pdf_wrong"} onChange={() => setOutcome("pdf_wrong")} />
+          PDF&apos;in kendisi yanlış (KAP baskı hatası); olması gereken değeri yazdım
+        </label>
+      </fieldset>
       <ReviewerNameField id="correction-created-by" error={errors.createdBy} className={input} invalidClassName={invalid} />
+      <p className="text-xs text-zinc-500">
+        Düzeltilen değer kendi kontrolünden yeniden geçer; tutmazsa satır yine incelemede kalır. Satırın diğer sorunları ayrıca çözülmeli.
+      </p>
       <div className="flex items-center gap-3">
         <button
           type="submit"
