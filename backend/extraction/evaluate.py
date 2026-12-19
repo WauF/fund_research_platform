@@ -44,7 +44,7 @@ class GoldRow:
     instrument_code: str | None
     currency: str
     value: Decimal
-    weight: Decimal
+    weight: Decimal | None  # None: the report prints no ratio on this row
     weight_basis: str
     asset_type: str
     held_fund_code: str | None
@@ -95,7 +95,7 @@ def read_gold(path: Path) -> list[GoldRow]:
                 instrument_code=r["instrument_code"] or None,
                 currency=r["currency"],
                 value=Decimal(r["value"]),
-                weight=Decimal(r["weight"]),
+                weight=Decimal(r["weight"]) if r["weight"] else None,
                 weight_basis=r["weight_basis"],
                 asset_type=r["asset_type"],
                 held_fund_code=r["held_fund_code"] or None,
@@ -169,6 +169,8 @@ def score(predicted: Sequence[Holding], gold: Sequence[GoldRow]) -> Score:
             result.mistakes.append(f"row {h.row_no} (gold {g.row_no}): wrong {', '.join(wrong)}")
         else:
             result.correct += 1
+        if g.weight is None:
+            continue  # nothing printed to compare with
         if h.weight_basis.value == g.weight_basis:
             result.weight_errors_pp.append(abs(h.weight - g.weight) * 100)
         else:
