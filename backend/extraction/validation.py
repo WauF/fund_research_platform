@@ -308,6 +308,30 @@ def _check_totals(holdings: Sequence[Holding], summary: ReportSummary) -> list[I
     return issues
 
 
+def check_corrected_totals(
+    holdings: Sequence[Holding], summary: ReportSummary
+) -> tuple[list[Issue], set[str]]:
+    """The report totals a reviewer's value or weight correction can change, run again (#71).
+
+    Returns the issues found and the codes that could be checked at all: the weight total needs one
+    known weight basis, the value total a portfolio value. A code that can't be checked keeps its
+    original issue (storage.corrections), rather than disappearing because nothing looked.
+    """
+    found = [
+        issue
+        for issue in _check_totals(holdings, summary)
+        if issue.code in ("holdings_value_mismatch", "weights_mismatch")
+    ]
+    checked = set()
+    valued = [h for h in holdings if h.asset_type is not AssetType.DERIVATIVE and h.weight != 0]
+    if summary.portfolio_value and valued:
+        checked.add("holdings_value_mismatch")
+    bases = {h.weight_basis for h in holdings}
+    if len(bases) == 1 and next(iter(bases)) in (WeightBasis.PORTFOLIO, WeightBasis.TOTAL):
+        checked.add("weights_mismatch")
+    return found, checked
+
+
 def validate_report(
     holdings: Sequence[Holding],
     summary: ReportSummary | None,

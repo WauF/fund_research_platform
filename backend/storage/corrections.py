@@ -37,7 +37,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from extraction.validation import check_corrected_row
+from extraction.validation import check_corrected_row, check_corrected_totals
 from schemas.holding import AssetType, Holding, ReportSummary, Status, WeightBasis
 from storage.db import Base
 from storage.models import (
@@ -146,6 +146,7 @@ def effective_run(
         target.setdefault(issue["code"], dict(issue))
     flagged_rows = set(row_open)
     report_flagged = bool(report_open)
+    report_codes = set(report_open)
     resolved_rows: set[int | None] = set()
 
     for c in decisions:
@@ -164,6 +165,18 @@ def effective_run(
                     open_now[found.code] = _issue(
                         found.code, found.message, c.row_no, after_correction=True
                     )
+            if summary is not None and c.field in (F.VALUE, F.WEIGHT):
+                # A totals issue the report had is checked again on the corrected values (#71):
+                # fixing the misread row clears it, a wrong fix keeps it. A new totals issue is
+                # not raised here; the row's own weight check already flags a wrong value.
+                totals, checked = check_corrected_totals(list(current.values()), summary)
+                for code in checked & report_codes:
+                    report_open.pop(code, None)
+                for found in totals:
+                    if found.code in report_codes:
+                        report_open[found.code] = _issue(
+                            found.code, found.message, None, after_correction=True
+                        )
         elif c.field is None:
             target = report_open if c.row_no is None else row_open.setdefault(c.row_no, {})
             resolved_rows.add(c.row_no)

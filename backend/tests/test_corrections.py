@@ -407,3 +407,30 @@ def test_the_api_takes_the_scope_and_shows_what_is_still_open(client, session, d
         ("weight_value_mismatch", False)
     ]
     assert holdings.json()["run"]["effective_status"] == "needs_review"
+
+
+def test_a_weight_fix_rechecks_the_reports_weight_total(session, document_id) -> None:  # noqa: F811
+    """Slide 10's failure case: 20,00 % read as 2,00 %, so the weight total is off too."""
+    from schemas.holding import WeightBasis
+
+    run_id = uuid4()
+    total = Decimal("378395976.36")  # summary(): FPD / FTD = 0,8797
+    rows = [
+        holding(run_id, 1, value=Decimal("227037585.82"), weight=Decimal("0.6"),
+                weight_basis=WeightBasis.TOTAL),
+        holding(run_id, 2, value=Decimal("105837354.59"), weight=Decimal("0.02797"),
+                weight_basis=WeightBasis.TOTAL, status=Status.NEEDS_REVIEW),
+    ]  # fmt: skip
+    issues = [
+        {"code": "weights_mismatch", "message": "total weights sum to 0.6280", "row_no": None},
+        {"code": "weight_value_mismatch", "message": "weight 0.0280 ...", "row_no": 2},
+    ]
+    run = save(session, document_id, run_id, holdings=rows, summary=summary(run_id), issues=issues)
+    assert round(total * Decimal("0.2797"), 2) == rows[1].value
+
+    corrections.add_correction(session, run, 2, CorrectionField.WEIGHT, "0.5", **WHO)
+    assert _open(run) == [(0, "weights_mismatch", True), (2, "weight_value_mismatch", True)]
+
+    corrections.add_correction(session, run, 2, CorrectionField.WEIGHT, "0.2797", **WHO)
+    assert _open(run) == []
+    assert corrections.effective_status(run) is Status.OK
