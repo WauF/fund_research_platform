@@ -20,6 +20,15 @@ export type ExposureGraph = Schemas["ExposureGraph"];
 export type ExposureAnalytics = Schemas["ExposureAnalytics"];
 export type FundOverlap = Schemas["FundOverlapOut"];
 
+// Risk (#70): provisional until GET /funds/{code}/risk exists (src/lib/api/provisional.ts).
+export type {
+  RiskCorrelationItem,
+  RiskExcluded,
+  RiskLeaf,
+  RiskResponse,
+  RiskSeriesStatus,
+} from "@/lib/api/provisional";
+
 // Reviewers' decisions (#33). A resolution is a CorrectionOut with field null: nothing changed,
 // the issue was reviewed. row_no null: the report as a whole.
 export type CorrectionField = Schemas["CorrectionField"];

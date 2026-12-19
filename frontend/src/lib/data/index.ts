@@ -16,6 +16,7 @@ import {
   type HoldingsOut,
   type HoldingsQuery,
   type PdfFile,
+  type RiskResponse,
   type Result,
   type ReviewInput,
   type RunOut,
@@ -35,6 +36,7 @@ type Implementation = Pick<
   | "getHoldings"
   | "listCorrections"
   | "getExposure"
+  | "getRisk"
 >;
 
 async function source(feature: Feature): Promise<Implementation> {
@@ -146,4 +148,10 @@ export async function getExposure(
   options: { includeGraph: boolean; compareWith?: string } = { includeGraph: false },
 ): Promise<Result<ExposureResponse>> {
   return (await source("exposure")).getExposure(fundCode, options);
+}
+
+// --- risk (#70) ---
+
+export async function getRisk(fundCode: string, options: { asOf?: string } = {}): Promise<Result<RiskResponse>> {
+  return (await source("risk")).getRisk(fundCode, options);
 }

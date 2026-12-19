@@ -74,6 +74,12 @@ async function FundExposure({ params, searchParams }: Props) {
           <h1 className="flex items-center gap-3 text-xl font-semibold">
             <span className="font-mono">{exposure.root_fund}</span>
             <StatusBadge status={exposure.status} />
+            <Link
+              href={`/funds/${exposure.root_fund}/risk`}
+              className="rounded-md border border-zinc-300 bg-white px-2 py-0.5 text-sm font-normal text-zinc-700 hover:bg-zinc-100"
+            >
+              Risk analizi
+            </Link>
           </h1>
         </div>
 
