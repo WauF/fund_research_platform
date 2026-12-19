@@ -152,6 +152,17 @@ Raporu KAP'ta bulur, indirir, çıkarır, doğrular ve alt fonlara iner
 aynı komut onları çıkarır. Her LLM çalıştırmasının süresi ve token sayısı `data/llm_runs.jsonl`'a yazılır.
 Taranmış raporlar için `tesseract` (Türkçe) kurulu olmalı. KAP'ın kullanım koşullarını okuyun: [not](docs/notes/kap-tefas-kullanim-kosullari.md).
 
+### Getiri verisi (risk hesabı için)
+
+```bash
+cd backend
+uv run python -m scripts.return_coverage IRF   # fonun ne kadarının getiri verisi var, hangi seriden
+uv run python -m scripts.fetch_returns         # veriyi yeniler; .env'de EVDS anahtarı ister
+```
+
+Haftalık TL getirileri repodaki `backend/returns/data/`'dan okunur; anahtar yalnız yenilemek için
+gerekir ([0016](docs/decisions/0016-getiri-verisi.md)). Kaynak: TCMB EVDS.
+
 Exposure API: `GET /funds/{kod}/exposure?include_graph=true`. Recursive sonuç bağımsız matris
 çözümüyle doğrulanır; cevap look-through öncesi/sonrası HHI'yi içerir. İkinci bir fonla ortak
 etkin maruziyeti görmek için `compare_with={kod}` ekleyin.

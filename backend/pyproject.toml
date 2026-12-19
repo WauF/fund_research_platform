@@ -46,7 +46,7 @@ target-version = "py312"
 select = ["E", "F", "W", "I", "UP", "B", "SIM"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["app", "storage", "schemas", "extraction", "exposure", "research"]
+known-first-party = ["app", "storage", "schemas", "extraction", "exposure", "research", "returns"]
 
 [tool.pytest.ini_options]
 # Routine tests only. Live LLM / market-data runs live in evaluations/ and are never collected here.
